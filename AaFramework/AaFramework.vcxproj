@@ -104,6 +104,7 @@
   <ItemGroup>
     <ClInclude Include="source\CameraHandler.h" />
     <ClInclude Include="source\ECS\ComponentStorage.h" />
+    <ClInclude Include="source\ECS\Components.h" />
     <ClInclude Include="source\ECS\Scene.h" />
     <ClInclude Include="source\FirstPersonCamera.h" />
     <ClInclude Include="source\FollowCamera.h" />

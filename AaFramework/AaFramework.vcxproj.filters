@@ -150,6 +150,9 @@
     <ClInclude Include="source\ECS\ComponentStorage.h">
       <Filter>Source Files\ECS</Filter>
     </ClInclude>
+    <ClInclude Include="source\ECS\Components.h">
+      <Filter>Source Files\ECS</Filter>
+    </ClInclude>
     <ClInclude Include="source\ECS\Scene.h">
       <Filter>Source Files\ECS</Filter>
     </ClInclude>

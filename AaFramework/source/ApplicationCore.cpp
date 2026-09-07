@@ -13,9 +13,9 @@
 #include "Objects/SplineConstruction.h"
 #include <dxgidebug.h>
 #include <filesystem>
-#include "ECS/Scene.h"
 
-ApplicationCore::ApplicationCore(TargetViewport& viewport) : renderSystem(viewport), resources(renderSystem), renderWorld(resources)
+ApplicationCore::ApplicationCore(TargetViewport& viewport)
+	: renderSystem(viewport), resources(renderSystem), renderWorld(resources), entityRenderManager(scene, renderWorld)
 {
 	viewport.listeners.push_back(this);
 	Vector3(-1, -1, -1).Normalize(lights.directionalLight.direction);
@@ -24,6 +24,8 @@ ApplicationCore::ApplicationCore(TargetViewport& viewport) : renderSystem(viewpo
 ApplicationCore::~ApplicationCore()
 {
 	renderSystem.core.WaitForAllFrames();
+	scene.Clear();
+	renderWorld.update();
 
 	delete compositor;
 	delete shadowMap;
@@ -143,6 +145,8 @@ void ApplicationCore::onScreenResize(UINT, UINT)
 void ApplicationCore::loadScene()
 {
 	renderSystem.core.WaitForAllFrames();
+	scene.Clear();
+	renderWorld.update();
 	renderWorld.clear();
 	terrainPhysics.clear(physicsMgr);
 	physicsMgr.init();
@@ -212,36 +216,6 @@ void ApplicationCore::loadScene()
 	renderSystem.core.WaitForCurrentFrame();
 	commands.deinit();
 
-	struct MeshRendererComponent
-	{
-		int idx = 0;
-	};
-
-	class RenderSystem
-	{
-	public:
-
-		RenderSystem(ECS::Scene& scene)
-		{
-			scene.Events<MeshRendererComponent>().SubscribeAdded(
-				[&](ECS::Entity e, MeshRendererComponent& c)
-				{
-					c.idx++;
-				});
-			scene.Events<MeshRendererComponent>().SubscribeRemoved(
-				[&](ECS::Entity e, MeshRendererComponent& c)
-				{
-					c.idx--;
-				});
-		}
-	};
-
-	ECS::Scene scene;
-	RenderSystem rs(scene);
-
-	auto entity = scene.CreateEntity();
-	scene.AddComponent(entity, MeshRendererComponent{ -10 });
-	scene.DestroyEntity(entity);
 }
 
 void ApplicationCore::initializeSplineConstructionPreview(DirectX::ResourceUploadBatch& batch)

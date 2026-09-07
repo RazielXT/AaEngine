@@ -4,6 +4,7 @@
 #include "App/Directories.h"
 #include "Utils/Logger.h"
 #include "Resources/GraphicsResources.h"
+#include "Managers/EntityRenderManager.h"
 #include <filesystem>
 #include <algorithm>
 
@@ -285,8 +286,13 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 		if (material->IsTransparent() && props.order < Order::Transparent)
 			props.order = Order::Transparent;
 
-		ent = ctx->renderWorld.createEntity(node->transformation, *model, props);
-		ent->material = material;
+		ECS::RenderComponent renderComponent;
+		renderComponent.model = model;
+		renderComponent.material = material;
+		renderComponent.properties = props;
+
+		auto entity = ctx->entityRenderManager.create(name, node->transformation, renderComponent);
+		ent = ctx->entityRenderManager.getRenderEntity(entity);
 		//ent->setVisible(visible);
 
 		break;

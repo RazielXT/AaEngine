@@ -10,6 +10,8 @@
 #include "Physics/TerrainPhysics.h"
 #include "Physics/WaterSimInteractionUpdater.h"
 #include "RenderObject/Sky/SkyRendering.h"
+#include "ECS/Scene.h"
+#include "Managers/EntityRenderManager.h"
 
 #include <memory>
 #include <vector>
@@ -51,6 +53,8 @@ public:
 	RenderSystem renderSystem;
 	GraphicsResources resources;
 	RenderWorld renderWorld;
+	ECS::Scene scene;
+	EntityRenderManager entityRenderManager;
 	FrameParameters params;
 	PhysicsManager physicsMgr;
 	TerrainPhysics terrainPhysics;

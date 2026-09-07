@@ -1,24 +1,37 @@
 #pragma once
 
-#include "Scene/RenderEntity.h"
-#include "../ECS/ComponentStorage.h"
 #include "../ECS/Scene.h"
-#include "Scene/Collection/SceneCollection.h"
+#include "../ECS/Components.h"
 
-struct EntityRenderInfoComponent
-{
-	RenderEntity* entity{};
-};
+#include <unordered_map>
 
 class EntityRenderManager
 {
 public:
 
-	EntityRenderManager(ECS::Scene& scene);
+	EntityRenderManager(ECS::Scene& scene, RenderWorld& renderWorld);
+	~EntityRenderManager();
 
-	void create(ECS::Entity, const SceneCollection::Entity& desc, SceneCollection::LoadCtx ctx);
+	ECS::Entity create(std::string name, const ObjectTransformation& transformation,
+		const ECS::RenderComponent& render, ECS::Entity parent = {});
+
+	ECS::Entity getEntity(ObjectId objectId) const;
+	ObjectId getObjectId(ECS::Entity entity) const;
+	RenderEntity* getRenderEntity(ECS::Entity entity) const;
 
 private:
+	void addRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);
+	void removeRenderEntity(ECS::Entity entity, ECS::EntityRenderInfoComponent& runtime);
+	void rebuildRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);
+	void updateTransform(ECS::Entity entity, ECS::TransformComponent& component);
 
 	ECS::Scene& scene;
+	RenderWorld& renderWorld;
+	std::unordered_map<uint32_t, ECS::Entity> objectEntities;
+
+	uint64_t renderAddedSubscription{};
+	uint64_t renderRemovedSubscription{};
+	uint64_t renderChangedSubscription{};
+	uint64_t runtimeRemovedSubscription{};
+	uint64_t transformChangedSubscription{};
 };

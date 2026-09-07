@@ -4,6 +4,8 @@
 #include "Physics/PhysicsManager.h"
 #include <filesystem>
 
+class EntityRenderManager;
+
 namespace SceneParser
 {
 	struct Ctx
@@ -13,6 +15,7 @@ namespace SceneParser
 		RenderSystem& renderSystem;
 		GraphicsResources& resources;
 		PhysicsManager& physicsMgr;
+		EntityRenderManager& entityRenderManager;
 		ObjectTransformation placement = {};
 	};
 

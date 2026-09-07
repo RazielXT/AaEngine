@@ -3,6 +3,9 @@
 #include <vector>
 #include <functional>
 #include <span>
+#include <cassert>
+#include <cstdint>
+#include <utility>
 
 namespace ECS
 {
@@ -21,32 +24,98 @@ namespace ECS
 		bool operator==(const Entity&) const = default;
 	};
 
+	struct EntityHash
+	{
+		size_t operator()(Entity entity) const
+		{
+			return (static_cast<size_t>(entity.generation) << 32) | entity.index;
+		}
+	};
+
 	static constexpr uint32_t INVALID_INDEX = UINT32_MAX;
 
 	template<typename T>
 	struct ComponentEventBus
 	{
-		std::function<void(Entity, T&)> onAdded;
-		std::function<void(Entity, T&)> onRemoved;
-		std::function<void(Entity, T&)> onChanged;
+		using Callback = std::function<void(Entity, T&)>;
+		using SubscriptionId = uint64_t;
+
+		SubscriptionId SubscribeAdded(Callback callback)
+		{
+			return Subscribe(onAdded, std::move(callback));
+		}
+
+		SubscriptionId SubscribeRemoved(Callback callback)
+		{
+			return Subscribe(onRemoved, std::move(callback));
+		}
+
+		SubscriptionId SubscribeChanged(Callback callback)
+		{
+			return Subscribe(onChanged, std::move(callback));
+		}
+
+		bool Unsubscribe(SubscriptionId id)
+		{
+			return RemoveSubscription(onAdded, id)
+				|| RemoveSubscription(onRemoved, id)
+				|| RemoveSubscription(onChanged, id);
+		}
 
 		void EmitAdded(Entity e, T& c)
 		{
-			if (onAdded)
-				onAdded(e, c);
+			Emit(onAdded, e, c);
 		}
 
 		void EmitRemoved(Entity e, T& c)
 		{
-			if (onRemoved)
-				onRemoved(e, c);
+			Emit(onRemoved, e, c);
 		}
 
 		void EmitChanged(Entity e, T& c)
 		{
-			if (onChanged)
-				onChanged(e, c);
+			Emit(onChanged, e, c);
 		}
+
+	private:
+		struct Subscription
+		{
+			SubscriptionId id;
+			Callback callback;
+		};
+
+		SubscriptionId Subscribe(std::vector<Subscription>& subscriptions, Callback callback)
+		{
+			const SubscriptionId id = nextSubscriptionId++;
+			subscriptions.push_back({ id, std::move(callback) });
+			return id;
+		}
+
+		static bool RemoveSubscription(std::vector<Subscription>& subscriptions, SubscriptionId id)
+		{
+			for (auto it = subscriptions.begin(); it != subscriptions.end(); ++it)
+			{
+				if (it->id == id)
+				{
+					subscriptions.erase(it);
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		static void Emit(const std::vector<Subscription>& subscriptions, Entity entity, T& component)
+		{
+			const auto snapshot = subscriptions;
+			for (const auto& subscription : snapshot)
+				subscription.callback(entity, component);
+		}
+
+		SubscriptionId nextSubscriptionId = 1;
+		std::vector<Subscription> onAdded;
+		std::vector<Subscription> onRemoved;
+		std::vector<Subscription> onChanged;
 	};
 
 	struct IBusHolder
@@ -67,6 +136,7 @@ namespace ECS
 		virtual ~IComponentStorage() = default;
 
 		virtual void Remove(Entity entity, IBusHolder* bus) = 0;
+		virtual void Clear(IBusHolder* bus) = 0;
 	};
 
 	template<typename T>
@@ -88,6 +158,7 @@ namespace ECS
 			{
 				T& existing = components[sparse[entity.index]];
 				existing = T(std::forward<Args>(args)...);
+				bus.EmitChanged(entity, existing);
 				return existing;
 			}
 
@@ -140,6 +211,17 @@ namespace ECS
 			Remove(entity, static_cast<BusHolder<T>*>(bus)->bus);
 		}
 
+		void Clear(ComponentEventBus<T>& bus)
+		{
+			while (!components.empty())
+				Remove(entities.back(), bus);
+		}
+
+		void Clear(IBusHolder* bus) override
+		{
+			Clear(static_cast<BusHolder<T>*>(bus)->bus);
+		}
+
 		bool Has(Entity entity) const
 		{
 			if (entity.index >= sparse.size())
@@ -158,12 +240,24 @@ namespace ECS
 
 		T& Get(Entity entity)
 		{
+			assert(Has(entity));
 			return components[sparse[entity.index]];
 		}
 
 		const T& Get(Entity entity) const
 		{
+			assert(Has(entity));
 			return components[sparse[entity.index]];
+		}
+
+		T* TryGet(Entity entity)
+		{
+			return Has(entity) ? &components[sparse[entity.index]] : nullptr;
+		}
+
+		const T* TryGet(Entity entity) const
+		{
+			return Has(entity) ? &components[sparse[entity.index]] : nullptr;
 		}
 
 		std::span<T> Components()
@@ -194,13 +288,6 @@ namespace ECS
 		bool Empty() const
 		{
 			return components.empty();
-		}
-
-		void Clear()
-		{
-			components.clear();
-			entities.clear();
-			sparse.clear();
 		}
 
 	private:

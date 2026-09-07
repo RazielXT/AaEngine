@@ -223,16 +223,16 @@ void ApplicationCore::loadScene()
 
 		RenderSystem(ECS::Scene& scene)
 		{
-			scene.Events<MeshRendererComponent>().onAdded = 
+			scene.Events<MeshRendererComponent>().SubscribeAdded(
 				[&](ECS::Entity e, MeshRendererComponent& c)
 				{
 					c.idx++;
-				};
-			scene.Events<MeshRendererComponent>().onRemoved =
+				});
+			scene.Events<MeshRendererComponent>().SubscribeRemoved(
 				[&](ECS::Entity e, MeshRendererComponent& c)
 				{
 					c.idx--;
-				};
+				});
 		}
 	};
 

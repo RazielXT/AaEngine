@@ -5,14 +5,14 @@
 
 EntityRenderManager::EntityRenderManager(ECS::Scene& s) : scene(s)
 {
-	scene.Events<EntityRenderInfoComponent>().onAdded =
+	scene.Events<EntityRenderInfoComponent>().SubscribeAdded(
 		[&](ECS::Entity e, EntityRenderInfoComponent& c)
 		{
-		};
-	scene.Events<EntityRenderInfoComponent>().onRemoved =
+		});
+	scene.Events<EntityRenderInfoComponent>().SubscribeRemoved(
 		[&](ECS::Entity e, EntityRenderInfoComponent& c)
 		{
-		};
+		});
 }
 
 void EntityRenderManager::create(ECS::Entity, const SceneCollection::Entity& desc, SceneCollection::LoadCtx ctx)

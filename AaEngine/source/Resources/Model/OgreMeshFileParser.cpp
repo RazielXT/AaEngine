@@ -445,7 +445,14 @@ void readGeometryVertexElement(std::ifstream& stream, VertexBufferModel& info)
 		info.addLayoutElement(source, offset, format, semantic, index);
 }
 
-void readGeometryVertexBuffer(std::ifstream& stream, VertexBufferModel& info, ModelParseOptions o)
+struct VertexSource
+{
+	uint16_t stride{};
+	std::vector<char> data;
+};
+using VertexSources = std::map<uint16_t, VertexSource>;
+
+void readGeometryVertexBuffer(std::ifstream& stream, VertexBufferModel& info, VertexSources& sources)
 {
 	unsigned short bindIndex, vertexSize;
 	// unsigned short bindIndex;    // Index to bind this buffer to
@@ -468,12 +475,56 @@ void readGeometryVertexBuffer(std::ifstream& stream, VertexBufferModel& info, Mo
 			// 				"MeshSerializerImpl::readGeometryVertexBuffer");
 		}
 
-		std::vector<char> data;
-		data.resize(vertexSize * info.vertexCount);
-		readData(stream, data.data(), data.size());
-
-		info.CreateVertexBuffer(o.device, o.batch, data.data(), info.vertexCount, vertexSize);
+		auto& source = sources[bindIndex];
+		source.stride = vertexSize;
+		source.data.resize(size_t(vertexSize) * info.vertexCount);
+		readData(stream, source.data.data(), source.data.size());
 	}
+}
+
+// The renderer binds only slot 0, so Ogre's separate vertex sources are interleaved into one buffer.
+void createInterleavedVertexBuffer(VertexBufferModel& info, const VertexSources& sources, ModelParseOptions o)
+{
+	struct SourceElement
+	{
+		const VertexSource* source;
+		UINT offset;
+		UINT size;
+	};
+	std::vector<SourceElement> sourceElements;
+	std::vector<D3D12_INPUT_ELEMENT_DESC> layout;
+	UINT stride{};
+
+	for (auto element : info.vertexLayout)
+	{
+		const auto source = sources.find(element.InputSlot);
+		const auto size = info.getFormatSize(element.Format);
+		if (source == sources.end() || !size || element.AlignedByteOffset + size > source->second.stride)
+			continue;
+
+		sourceElements.push_back({ &source->second, element.AlignedByteOffset, size });
+		element.InputSlot = 0;
+		element.AlignedByteOffset = stride;
+		stride += size;
+		layout.push_back(element);
+	}
+
+	info.vertexLayout = std::move(layout);
+	if (!stride || !info.vertexCount)
+		return;
+
+	std::vector<char> data(size_t(stride) * info.vertexCount);
+	for (size_t vertex = 0; vertex < info.vertexCount; vertex++)
+	{
+		for (size_t i = 0; i < sourceElements.size(); i++)
+		{
+			const auto& element = sourceElements[i];
+			memcpy(&data[vertex * stride + info.vertexLayout[i].AlignedByteOffset],
+				&element.source->data[vertex * element.source->stride + element.offset], element.size);
+		}
+	}
+
+	info.CreateVertexBuffer(o.device, o.batch, data.data(), info.vertexCount, stride);
 }
 
 void readGeometryVertexDeclaration(std::ifstream& stream, VertexBufferModel& info)
@@ -508,6 +559,7 @@ void readGeometryVertexDeclaration(std::ifstream& stream, VertexBufferModel& inf
 void readGeometry(std::ifstream& stream, VertexBufferModel& info, ModelParseOptions o)
 {
 	readData(stream, &info.vertexCount, 1);
+	VertexSources sources;
 
 	if (stream)
 	{
@@ -522,7 +574,7 @@ void readGeometry(std::ifstream& stream, VertexBufferModel& info, ModelParseOpti
 				readGeometryVertexDeclaration(stream, info);
 				break;
 			case M_GEOMETRY_VERTEX_BUFFER:
-				readGeometryVertexBuffer(stream, info, o);
+				readGeometryVertexBuffer(stream, info, sources);
 				break;
 			}
 			// Get next stream
@@ -537,6 +589,8 @@ void readGeometry(std::ifstream& stream, VertexBufferModel& info, ModelParseOpti
 			backpedalChunkHeader(stream);
 		}
 	}
+
+	createInterleavedVertexBuffer(info, sources, o);
 }
 
 void readSubMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)

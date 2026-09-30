@@ -427,14 +427,37 @@ const char* MaterialInstance::GetTechniqueOverride(MaterialTechnique technique) 
 		if (!ref.pipeline.depth.write)
 			return "";
 
+		if (HasSkinning())
+			return ref.pipeline.culling == D3D12_CULL_MODE_NONE ? "DepthSkinnedCullNone" : "DepthSkinned";
+
 		return HasInstancing() ? "DepthInstancing" : (ref.pipeline.culling == D3D12_CULL_MODE_NONE ? "DepthCullNone" : "Depth");
 	}
 	else if (technique == MaterialTechnique::Voxelize)
+	{
+		if (HasSkinning())
+			return "";
+
 		return HasInstancing() ? "VoxelizeInstancing" : "Voxelize";
+	}
 	else if (technique == MaterialTechnique::EntityId)
+	{
+		if (HasSkinning())
+			return ref.pipeline.culling == D3D12_CULL_MODE_NONE ? "EntityIdSkinnedCullNone" : "EntityIdSkinned";
+
 		return HasInstancing() ? "EntityIdInstancing" : (ref.pipeline.culling == D3D12_CULL_MODE_NONE ? "EntityIdCullNone" : "EntityId");
+	}
 
 	return nullptr;
+}
+
+bool MaterialInstance::HasSkinning() const
+{
+	for (auto& r : resources->buffers)
+	{
+		if (r.type == GpuBufferType::Bones)
+			return true;
+	}
+	return false;
 }
 
 bool MaterialInstance::HasInstancing() const
@@ -775,6 +798,10 @@ void MaterialInstance::BindConstants(ID3D12GraphicsCommandList* commandList, con
 			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getGeometryBuffer());
 		else if (b.type == GpuBufferType::Redirect)
 			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getGeometryRedirectBuffer());
+		else if (b.type == GpuBufferType::Bones)
+			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getBonesBuffer());
+		else if (b.type == GpuBufferType::PreviousBones)
+			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getPreviousBonesBuffer());
 		else if (b.type == GpuBufferType::CBuffer)
 			commandList->SetGraphicsRootConstantBufferView(b.rootIndex, b.data.cbuffer.data[constants.params.frameIndex]->GpuAddress());
 		else if (b.type == GpuBufferType::GpuMemory)

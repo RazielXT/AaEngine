@@ -173,6 +173,7 @@ public:
 	const char* GetTechniqueOverride(MaterialTechnique technique) const;
 
 	bool HasInstancing() const;
+	bool HasSkinning() const;
 	bool IsTransparent() const;
 
 protected:

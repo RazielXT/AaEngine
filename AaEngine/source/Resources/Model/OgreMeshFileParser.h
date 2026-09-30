@@ -32,6 +32,10 @@ namespace OgreMeshFileParser
 		std::string materialName;
 		bool usesSharedVertices{};
 		std::vector<BoneAssignment> boneAssignments;
+
+		// Interleaved CPU vertex data, released once the GPU buffer is created.
+		std::vector<char> vertexData;
+		uint32_t vertexStride{};
 	};
 	struct MeshInfo
 	{

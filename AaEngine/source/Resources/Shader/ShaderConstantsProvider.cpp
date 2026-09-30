@@ -1,4 +1,5 @@
 #include "Resources/Shader/ShaderConstantsProvider.h"
+#include "Resources/Animation/SkinningBuffer.h"
 #include "Scene/RenderQueue.h"
 #include "Scene/RenderObject.h"
 
@@ -98,4 +99,20 @@ D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getGeometryBuffer() const
 D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getGeometryRedirectBuffer() const
 {
 	return entity->geometry.geometryRedirectBuffer;
+}
+
+D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getBonesBuffer() const
+{
+	if (entity->skinning)
+		return entity->skinning->getCurrent(params.frameIndex);
+
+	return ShaderDataBuffers::get().GetIdentityBonesBuffer();
+}
+
+D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getPreviousBonesBuffer() const
+{
+	if (entity->skinning)
+		return entity->skinning->getPrevious(params.frameIndex);
+
+	return ShaderDataBuffers::get().GetIdentityBonesBuffer();
 }

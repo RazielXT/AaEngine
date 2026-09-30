@@ -502,6 +502,10 @@ void SignatureInfo::createResourcesData(ResourcesInfo& resources, GraphicsResour
 			r.type = GpuBufferType::Geometry;
 		else if (b.info.Name == "RedirectBuffer")
 			r.type = GpuBufferType::Redirect;
+		else if (b.info.Name == "BonesBuffer")
+			r.type = GpuBufferType::Bones;
+		else if (b.info.Name == "PreviousBonesBuffer")
+			r.type = GpuBufferType::PreviousBones;
 		else
 		{
 			r.type = GpuBufferType::GpuMemory;

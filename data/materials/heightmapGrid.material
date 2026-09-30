@@ -38,6 +38,8 @@ material HeightmapGridEntityId : HeightmapGrid
 
 material MountainTerrainGrid : HeightmapGrid
 {
+	//technique Voxelize skip
+
 	texture Diffuse
 	{
 		file SilveryBlue.dds

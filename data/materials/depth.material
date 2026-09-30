@@ -13,6 +13,16 @@ material DepthCullNone : Depth
 	culling none
 }
 
+material DepthSkinned : Depth
+{
+	shader_defines SKINNED
+}
+
+material DepthSkinnedCullNone : DepthSkinned
+{
+	culling none
+}
+
 material DepthInstancing : Depth
 {
 	shader_defines ALPHA_TEST

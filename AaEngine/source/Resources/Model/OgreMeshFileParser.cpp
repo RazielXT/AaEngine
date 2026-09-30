@@ -2,6 +2,9 @@
 #include "Resources/Animation/SkeletalAnimation.h"
 #include "Resources/Model/OgreSkeletonFileParser.h"
 #include "Utils/Logger.h"
+#include <algorithm>
+#include <array>
+#include <cstring>
 #include <filesystem>
 #include <map>
 
@@ -483,8 +486,9 @@ void readGeometryVertexBuffer(std::ifstream& stream, VertexBufferModel& info, Ve
 }
 
 // The renderer binds only slot 0, so Ogre's separate vertex sources are interleaved into one buffer.
-void createInterleavedVertexBuffer(VertexBufferModel& info, const VertexSources& sources, ModelParseOptions o)
+void interleaveVertexSources(SubmeshInfo& submesh, const VertexSources& sources)
 {
+	auto& info = *submesh.model;
 	struct SourceElement
 	{
 		const VertexSource* source;
@@ -497,6 +501,11 @@ void createInterleavedVertexBuffer(VertexBufferModel& info, const VertexSources&
 
 	for (auto element : info.vertexLayout)
 	{
+		// Blend data is regenerated from bone assignments using skeleton bone indices.
+		if (!strcmp(element.SemanticName, VertexElementSemantic::BLEND_INDICES)
+			|| !strcmp(element.SemanticName, VertexElementSemantic::BLEND_WEIGHTS))
+			continue;
+
 		const auto source = sources.find(element.InputSlot);
 		const auto size = info.getFormatSize(element.Format);
 		if (source == sources.end() || !size || element.AlignedByteOffset + size > source->second.stride)
@@ -513,7 +522,8 @@ void createInterleavedVertexBuffer(VertexBufferModel& info, const VertexSources&
 	if (!stride || !info.vertexCount)
 		return;
 
-	std::vector<char> data(size_t(stride) * info.vertexCount);
+	auto& data = submesh.vertexData;
+	data.resize(size_t(stride) * info.vertexCount);
 	for (size_t vertex = 0; vertex < info.vertexCount; vertex++)
 	{
 		for (size_t i = 0; i < sourceElements.size(); i++)
@@ -523,8 +533,71 @@ void createInterleavedVertexBuffer(VertexBufferModel& info, const VertexSources&
 				&element.source->data[vertex * element.source->stride + element.offset], element.size);
 		}
 	}
+	submesh.vertexStride = stride;
+}
 
-	info.CreateVertexBuffer(o.device, o.batch, data.data(), info.vertexCount, stride);
+// Appends the 4 strongest influences per vertex as BLENDINDICES (uint8x4) and BLENDWEIGHT (unorm8x4).
+bool appendSkinningAttributes(SubmeshInfo& submesh, size_t boneCount)
+{
+	auto& model = *submesh.model;
+	const auto vertexCount = model.vertexCount;
+	if (submesh.vertexData.empty() || boneCount > 256)
+		return false;
+
+	struct Influence
+	{
+		uint32_t bone{};
+		float weight{};
+	};
+	std::vector<std::array<Influence, 4>> perVertex(vertexCount);
+	for (const auto& influence : model.skinning->influences)
+	{
+		if (influence.vertexIndex >= vertexCount || influence.weight <= 0.f)
+			continue;
+
+		auto& slots = perVertex[influence.vertexIndex];
+		auto weakest = std::min_element(slots.begin(), slots.end(),
+			[](const Influence& a, const Influence& b) { return a.weight < b.weight; });
+		if (influence.weight > weakest->weight)
+			*weakest = { influence.boneIndex, influence.weight };
+	}
+
+	const UINT sourceStride = submesh.vertexStride;
+	const UINT stride = sourceStride + 8;
+	std::vector<char> data(size_t(stride) * vertexCount);
+
+	for (size_t vertex = 0; vertex < vertexCount; vertex++)
+	{
+		memcpy(&data[vertex * stride], &submesh.vertexData[vertex * sourceStride], sourceStride);
+
+		auto& slots = perVertex[vertex];
+		std::sort(slots.begin(), slots.end(), [](const Influence& a, const Influence& b) { return a.weight > b.weight; });
+		const float total = slots[0].weight + slots[1].weight + slots[2].weight + slots[3].weight;
+
+		// Unassigned vertices keep all-zero weights; the shader leaves them in bind pose.
+		uint8_t indices[4]{};
+		uint8_t weights[4]{};
+		if (total > 0.f)
+		{
+			int quantizedSum{};
+			for (int i = 0; i < 4; i++)
+			{
+				indices[i] = static_cast<uint8_t>(slots[i].bone);
+				weights[i] = static_cast<uint8_t>(std::lround(slots[i].weight / total * 255.f));
+				quantizedSum += weights[i];
+			}
+			weights[0] = static_cast<uint8_t>(std::clamp(weights[0] + 255 - quantizedSum, 0, 255));
+		}
+
+		memcpy(&data[vertex * stride + sourceStride], indices, sizeof(indices));
+		memcpy(&data[vertex * stride + sourceStride + 4], weights, sizeof(weights));
+	}
+
+	model.addLayoutElement(0, sourceStride, DXGI_FORMAT_R8G8B8A8_UINT, VertexElementSemantic::BLEND_INDICES, 0);
+	model.addLayoutElement(0, sourceStride + 4, DXGI_FORMAT_R8G8B8A8_UNORM, VertexElementSemantic::BLEND_WEIGHTS, 0);
+	submesh.vertexData = std::move(data);
+	submesh.vertexStride = stride;
+	return true;
 }
 
 void readGeometryVertexDeclaration(std::ifstream& stream, VertexBufferModel& info)
@@ -556,8 +629,9 @@ void readGeometryVertexDeclaration(std::ifstream& stream, VertexBufferModel& inf
 	}
 }
 
-void readGeometry(std::ifstream& stream, VertexBufferModel& info, ModelParseOptions o)
+void readGeometry(std::ifstream& stream, SubmeshInfo& submesh)
 {
+	auto& info = *submesh.model;
 	readData(stream, &info.vertexCount, 1);
 	VertexSources sources;
 
@@ -590,7 +664,7 @@ void readGeometry(std::ifstream& stream, VertexBufferModel& info, ModelParseOpti
 		}
 	}
 
-	createInterleavedVertexBuffer(info, sources, o);
+	interleaveVertexSources(submesh, sources);
 }
 
 void readSubMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)
@@ -634,7 +708,7 @@ void readSubMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)
 		{
 			return;
 		}
-		readGeometry(stream, *submesh.model, o);
+		readGeometry(stream, submesh);
 	}
 
 	// Find all bone assignments, submesh operation, and texture aliases (if present)
@@ -826,6 +900,31 @@ MeshInfo OgreMeshFileParser::load(std::string filename, ModelParseOptions o)
 					});
 				}
 			}
+		}
+	}
+
+	for (auto& submesh : out.submeshes)
+	{
+		auto& model = *submesh.model;
+		bool skinned = model.skinning && !model.skinning->influences.empty();
+		if (skinned && !appendSkinningAttributes(submesh, out.skeleton->bones.size()))
+		{
+			Logger::logWarning("Unsupported skinning data in " + filename);
+			skinned = false;
+		}
+		if (!skinned)
+			model.skinning.reset();
+
+		if (!submesh.vertexData.empty())
+			model.CreateVertexBuffer(o.device, o.batch, submesh.vertexData.data(), model.vertexCount, submesh.vertexStride);
+		submesh.vertexData = {};
+
+		if (skinned)
+		{
+			auto bounds = SkeletalAnimation::computeAnimatedBounds(*out.skeleton, model.positions, model.skinning->influences, 16);
+			// Keyframe sampling misses in-between and blended poses.
+			bounds.Extents = Vector3(bounds.Extents) * 1.1f;
+			DirectX::BoundingBox::CreateMerged(out.boundingBox, out.boundingBox, bounds);
 		}
 	}
 

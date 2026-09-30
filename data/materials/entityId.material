@@ -24,3 +24,13 @@ material EntityIdInstancing : EntityId
 {
 	shader_defines INSTANCED
 }
+
+material EntityIdSkinned : EntityId
+{
+	shader_defines SKINNED
+}
+
+material EntityIdSkinnedCullNone : EntityIdSkinned
+{
+	culling none
+}

@@ -172,6 +172,9 @@
     <ClCompile Include="source\FrameCompositor\Tasks\ImguiDebugWindowTask.cpp" />
     <ClCompile Include="source\Resources\Model\OgreMeshFileParser.cpp" />
     <ClCompile Include="source\Resources\Model\OgreSkeletonFileParser.cpp" />
+    <ClCompile Include="source\Resources\Animation\SkeletalAnimation.cpp" />
+    <ClCompile Include="source\Resources\Animation\Animator.cpp" />
+    <ClCompile Include="source\Resources\Animation\SkinningBuffer.cpp" />
     <ClCompile Include="source\Scene\RenderQueue.cpp" />
     <ClCompile Include="source\RenderCore\GpuTexture.cpp" />
     <ClCompile Include="source\RenderCore\GpuTextureReadback.cpp" />
@@ -293,6 +296,8 @@
     <ClInclude Include="source\Resources\Model\OgreMeshFileParser.h" />
     <ClInclude Include="source\Resources\Model\OgreSkeletonFileParser.h" />
     <ClInclude Include="source\Resources\Animation\SkeletalAnimation.h" />
+    <ClInclude Include="source\Resources\Animation\Animator.h" />
+    <ClInclude Include="source\Resources\Animation\SkinningBuffer.h" />
     <ClInclude Include="source\Scene\RenderQueue.h" />
     <ClInclude Include="source\RenderCore\GpuTexture.h" />
     <ClInclude Include="source\RenderCore\GpuTextureReadback.h" />

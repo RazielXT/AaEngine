@@ -4,6 +4,7 @@
 #include "hlsl/common/ShaderOutputs.hlsl"
 #include "hlsl/common/Triplanar.hlsl"
 #include "hlsl/common/DebugColors.hlsl"
+#include "hlsl/common/Skinning.hlsl"
 
 #ifdef GRASS_INSTANCED
 #include "hlsl/terrain/grass/grassCommon.hlsl"
@@ -51,6 +52,9 @@ struct VSInput
 #endif
 #if defined(INSTANCED) || defined(GRASS_INSTANCED)
 	uint instanceID : SV_InstanceID;
+#endif
+#ifdef SKINNED
+	SKINNING_VS_INPUT
 #endif
 };
 
@@ -166,14 +170,24 @@ PSInput VSMain(VSInput input)
 	#endif
 	result.currentPosition = result.position;
 #else
-	result.worldPosition = mul(input.position, WorldMatrix).xyz;
+	float4 localPosition = input.position;
+	float3 localNormal = input.normal;
+	float4 previousLocalPosition = input.position;
+	#ifdef SKINNED
+		float4x4 skin = GetSkinMatrix(input.boneIndices, input.boneWeights);
+		localPosition = mul(input.position, skin);
+		localNormal = mul(input.normal, (float3x3)skin);
+		previousLocalPosition = mul(input.position, GetPreviousSkinMatrix(input.boneIndices, input.boneWeights));
+	#endif
+
+	result.worldPosition = mul(localPosition, WorldMatrix).xyz;
 	#ifdef VERTEX_WAVE
 		result.worldPosition.xyz = WindWave(result.worldPosition.xyz, 1-input.uv.y, Time);
 	#endif
 	result.position = mul(float4(result.worldPosition,1), ViewProjectionMatrix);
-	result.normal = normalize(mul(input.normal, (float3x3)WorldMatrix));
+	result.normal = normalize(mul(localNormal, (float3x3)WorldMatrix));
 
-	float4 previousWorldPosition = mul(input.position, PreviousWorldMatrix);
+	float4 previousWorldPosition = mul(previousLocalPosition, PreviousWorldMatrix);
 	#ifdef VERTEX_WAVE
 		previousWorldPosition.xyz = WindWave(previousWorldPosition.xyz, 1-input.uv.y, Time - DeltaTime);
 	#endif

@@ -1,4 +1,5 @@
 #include "hlsl/common/ShaderOutputs.hlsl"
+#include "hlsl/common/Skinning.hlsl"
 
 float4x4 WorldMatrix;
 float4x4 ViewProjectionMatrix;
@@ -16,6 +17,9 @@ struct VS_INPUT
     float4 normal : NORMAL;
 #ifdef INSTANCED
 	uint instanceID : SV_InstanceID;
+#endif
+#ifdef SKINNED
+	SKINNING_VS_INPUT
 #endif
 };
 
@@ -38,12 +42,17 @@ VS_OUTPUT VSMain(VS_INPUT Input)
 	
 	StructuredBuffer<uint> idsBuffer = ResourceDescriptorHeap[ResIdIdsBuffer];
 	Output.entityId = idsBuffer[Input.instanceID];
+	Output.normal = Input.normal;
+#elif defined(SKINNED)
+	float4x4 skin = GetSkinMatrix(Input.boneIndices, Input.boneWeights);
+	Output.worldPosition = mul(mul(Input.position, skin), WorldMatrix);
+	Output.normal = float4(mul(Input.normal.xyz, (float3x3)skin), 0);
 #else
 	Output.worldPosition = mul(Input.position, WorldMatrix);
+	Output.normal = Input.normal;
 #endif
 
     Output.position = mul(Output.worldPosition, ViewProjectionMatrix);
-	Output.normal = Input.normal;
 
     return Output;
 }

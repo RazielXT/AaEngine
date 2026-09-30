@@ -118,6 +118,15 @@
     <ClCompile Include="source\Resources\Model\OgreSkeletonFileParser.cpp">
       <Filter>Source Files\Resources\Model</Filter>
     </ClCompile>
+    <ClCompile Include="source\Resources\Animation\SkeletalAnimation.cpp">
+      <Filter>Source Files\Resources\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Resources\Animation\Animator.cpp">
+      <Filter>Source Files\Resources\Animation</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Resources\Animation\SkinningBuffer.cpp">
+      <Filter>Source Files\Resources\Animation</Filter>
+    </ClCompile>
     <ClCompile Include="source\Resources\Shader\ShaderCompiler.cpp">
       <Filter>Source Files\Resources\Shader</Filter>
     </ClCompile>
@@ -445,6 +454,12 @@
       <Filter>Source Files\Resources\Model</Filter>
     </ClInclude>
     <ClInclude Include="source\Resources\Animation\SkeletalAnimation.h">
+      <Filter>Source Files\Resources\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Resources\Animation\Animator.h">
+      <Filter>Source Files\Resources\Animation</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Resources\Animation\SkinningBuffer.h">
       <Filter>Source Files\Resources\Animation</Filter>
     </ClInclude>
     <ClInclude Include="source\Resources\Shader\ShaderCompiler.h">

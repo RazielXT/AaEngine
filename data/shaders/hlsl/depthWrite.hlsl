@@ -1,4 +1,5 @@
 #include "hlsl/common/ResourceAccess.hlsl"
+#include "hlsl/common/Skinning.hlsl"
 
 float4x4 WorldMatrix;
 float4x4 ViewProjectionMatrix;
@@ -21,6 +22,9 @@ struct VS_INPUT
 #ifdef ALPHA_TEST
 	float2 uv : TEXCOORD;
 #endif
+#ifdef SKINNED
+	SKINNING_VS_INPUT
+#endif
 };
 
 struct VS_OUTPUT
@@ -37,6 +41,8 @@ VS_OUTPUT VSMain(VS_INPUT Input)
 
 #ifdef INSTANCED
 	float4 worldPosition = mul(Input.position, InstancingBuffer[Input.instanceID]);
+#elif defined(SKINNED)
+	float4 worldPosition = mul(mul(Input.position, GetSkinMatrix(Input.boneIndices, Input.boneWeights)), WorldMatrix);
 #else
 	float4 worldPosition = mul(Input.position, WorldMatrix);
 #endif

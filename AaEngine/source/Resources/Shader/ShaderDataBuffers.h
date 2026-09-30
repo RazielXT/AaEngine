@@ -51,10 +51,14 @@ public:
 	ComPtr<ID3D12Resource> CreateStructuredBuffer(UINT dataSize, std::string name, D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON, D3D12_HEAP_TYPE heap = D3D12_HEAP_TYPE_DEFAULT);
 	StructuredBufferView GetStructuredBufferResource(std::string name);
 
+	// Bound for skinned materials on entities without animation, keeping them in bind pose.
+	D3D12_GPU_VIRTUAL_ADDRESS GetIdentityBonesBuffer() const;
+
 private:
 
 	std::unique_ptr<DirectX::DX12::GraphicsMemory> graphicsMemory;
 	ID3D12Device& device;
+	ComPtr<ID3D12Resource> identityBones;
 
 	std::map<std::string, CbufferData> cbuffers;
 	std::map<std::string, StructuredBufferData> strbuffers;

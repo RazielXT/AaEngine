@@ -2,6 +2,7 @@
 #include "hlsl/common/ResourceAccess.hlsl"
 #include "hlsl/common/MotionVectors.hlsl"
 #include "hlsl/common/ShaderOutputs.hlsl"
+#include "hlsl/common/Skinning.hlsl"
 
 float4x4 ViewProjectionMatrix;
 float4x4 WorldMatrix;
@@ -18,6 +19,9 @@ struct VS_Input
 	float3 n : NORMAL;
 	float3 t : TANGENT;
 	float2 uv : TEXCOORD0;
+#ifdef SKINNED
+	SKINNING_VS_INPUT
+#endif
 };
 
 struct PS_Input
@@ -35,13 +39,23 @@ PS_Input VSMain(VS_Input vin)
 {
 	PS_Input vsOut;
 
-	vsOut.wp = mul(vin.p, WorldMatrix);
-	vsOut.pos = mul(vsOut.wp, ViewProjectionMatrix);
-	vsOut.uv = vin.uv;
+	float4 localPosition = vin.p;
+	float4 previousLocalPosition = vin.p;
 	vsOut.normal = vin.n;
 	vsOut.tangent = vin.t;
+#ifdef SKINNED
+	float4x4 skin = GetSkinMatrix(vin.boneIndices, vin.boneWeights);
+	localPosition = mul(vin.p, skin);
+	previousLocalPosition = mul(vin.p, GetPreviousSkinMatrix(vin.boneIndices, vin.boneWeights));
+	vsOut.normal = mul(vin.n, (float3x3)skin);
+	vsOut.tangent = mul(vin.t, (float3x3)skin);
+#endif
+
+	vsOut.wp = mul(localPosition, WorldMatrix);
+	vsOut.pos = mul(vsOut.wp, ViewProjectionMatrix);
+	vsOut.uv = vin.uv;
 	
-	float4 previousWorldPosition = mul(vin.p, PreviousWorldMatrix);
+	float4 previousWorldPosition = mul(previousLocalPosition, PreviousWorldMatrix);
 	vsOut.previousPosition = mul(previousWorldPosition, ViewProjectionMatrix);
 	vsOut.currentPosition = vsOut.pos;
 

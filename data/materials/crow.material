@@ -2,6 +2,8 @@ import basic.material
 
 material crow : Color
 {
+	shader_defines SKINNED
+
 	texture Diffuse
 	{
 		file crow.png

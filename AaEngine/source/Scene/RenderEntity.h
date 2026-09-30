@@ -7,6 +7,7 @@
 #include "Scene/EntityGeometry.h"
 
 struct InstanceGroup;
+class SkinningBuffer;
 
 class EntityMaterialInterface
 {
@@ -42,4 +43,7 @@ public:
 	MaterialPropertiesOverrideDescription* materialOverride{};
 
 	EntityGeometry geometry;
+
+	// Owned by the animation system; null renders skinned materials in bind pose.
+	const SkinningBuffer* skinning{};
 };

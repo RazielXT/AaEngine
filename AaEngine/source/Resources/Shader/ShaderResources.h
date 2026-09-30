@@ -26,6 +26,8 @@ enum class GpuBufferType
 	Instancing,
 	Geometry,
 	Redirect,
+	Bones,
+	PreviousBones,
 	COUNT
 };
 

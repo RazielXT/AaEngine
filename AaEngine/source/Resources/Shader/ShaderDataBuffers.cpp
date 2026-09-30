@@ -1,4 +1,5 @@
 #include "Resources/Shader/ShaderDataBuffers.h"
+#include "Resources/Animation/SkinningBuffer.h"
 #include "RenderCore/RenderSystem.h"
 
 static ShaderDataBuffers* instance = nullptr;
@@ -11,6 +12,12 @@ ShaderDataBuffers::ShaderDataBuffers(ID3D12Device& d) : device(d)
 		throw std::exception("Duplicate ShaderConstantBuffers");
 
 	instance = this;
+
+	std::vector<DirectX::XMFLOAT4X4> identities(SkinningBuffer::MaxBones);
+	for (auto& m : identities)
+		DirectX::XMStoreFloat4x4(&m, DirectX::XMMatrixIdentity());
+	identityBones = CreateUploadStructuredBuffer(identities.data(), UINT(identities.size() * sizeof(identities[0])));
+	identityBones->SetName(L"IdentityBones");
 }
 
 ShaderDataBuffers::~ShaderDataBuffers()
@@ -118,6 +125,11 @@ Microsoft::WRL::ComPtr<ID3D12Resource> ShaderDataBuffers::CreateStructuredBuffer
 StructuredBufferView ShaderDataBuffers::GetStructuredBufferResource(std::string name)
 {
 	return { &strbuffers[name] };
+}
+
+D3D12_GPU_VIRTUAL_ADDRESS ShaderDataBuffers::GetIdentityBonesBuffer() const
+{
+	return identityBones->GetGPUVirtualAddress();
 }
 
 CbufferView::CbufferView(CbufferData& buffer)

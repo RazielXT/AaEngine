@@ -72,21 +72,21 @@ namespace
 		return read(stream, value.x) && read(stream, value.y) && read(stream, value.z);
 	}
 
+	// Ogre serializes quaternions as x,y,z,w.
 	bool readQuaternion(std::ifstream& stream, DirectX::SimpleMath::Quaternion& value)
 	{
-		float w{};
-		return read(stream, w) && read(stream, value.x) && read(stream, value.y) && read(stream, value.z)
-			&& (value.w = w, true);
+		return read(stream, value.x) && read(stream, value.y) && read(stream, value.z) && read(stream, value.w);
 	}
 
 	bool parseKeyframe(std::ifstream& stream, const Chunk& chunk, SkeletalAnimation::TransformKeyframe& keyframe)
 	{
-		if (!read(stream, keyframe.time) || !readQuaternion(stream, keyframe.rotation)
-			|| !readVector3(stream, keyframe.translation))
+		auto& transform = keyframe.transform;
+		if (!read(stream, keyframe.time) || !readQuaternion(stream, transform.rotation)
+			|| !readVector3(stream, transform.translation))
 			return false;
 
 		if (chunk.length > KeyframeSizeWithoutScale)
-			return readVector3(stream, keyframe.scale);
+			return readVector3(stream, transform.scale);
 
 		return true;
 	}
@@ -188,10 +188,10 @@ std::shared_ptr<SkeletalAnimation::Asset> OgreSkeletonFileParser::load(const std
 			SkeletalAnimation::Bone bone;
 			uint16_t handle{};
 			if (!readString(stream, bone.name) || !read(stream, handle)
-				|| !readVector3(stream, bone.bindTranslation) || !readQuaternion(stream, bone.bindRotation))
+				|| !readVector3(stream, bone.bind.translation) || !readQuaternion(stream, bone.bind.rotation))
 				return {};
 
-			if (chunk.length > BoneSizeWithoutScale && !readVector3(stream, bone.bindScale))
+			if (chunk.length > BoneSizeWithoutScale && !readVector3(stream, bone.bind.scale))
 				return {};
 
 			if (boneIndices.contains(handle))
@@ -239,6 +239,29 @@ std::shared_ptr<SkeletalAnimation::Asset> OgreSkeletonFileParser::load(const std
 		if (child == boneIndices.end() || parent == boneIndices.end())
 			return {};
 		asset->bones[child->second].parentIndex = static_cast<int32_t>(parent->second);
+	}
+
+	// Ogre keyframes are offsets applied on top of the bone's bind transform.
+	for (auto& clip : asset->clips)
+	{
+		for (auto& track : clip.tracks)
+		{
+			const auto& bind = asset->bones[track.boneIndex].bind;
+			for (auto& keyframe : track.keyframes)
+			{
+				auto& t = keyframe.transform;
+				t.translation = bind.translation + t.translation;
+				// Ogre's bind * key (Hamilton product); SimpleMath's a * b applies a first.
+				t.rotation = t.rotation * bind.rotation;
+				t.scale = bind.scale * t.scale;
+			}
+		}
+	}
+
+	if (!SkeletalAnimation::finalize(*asset))
+	{
+		Logger::logWarning("Invalid bone hierarchy in Ogre skeleton file " + filename);
+		return {};
 	}
 
 	return asset;

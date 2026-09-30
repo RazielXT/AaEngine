@@ -1,0 +1,5 @@
+object Crow
+{
+	material crow
+	model meshes/AnimatedCrow.mesh
+}

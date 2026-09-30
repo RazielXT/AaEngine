@@ -6,6 +6,7 @@
 #include <string>
 #include <DirectXCollision.h>
 #include "ResourceUploadBatch.h"
+#include "Resources/Animation/SkeletalAnimation.h"
 #include "Utils/MathUtils.h"
 
 using namespace DirectX;
@@ -60,6 +61,7 @@ public:
 
 	std::vector<Vector3> positions;
 	std::vector<uint32_t> indices;
+	std::shared_ptr<SkeletalAnimation::MeshBinding> skinning;
 
 	bool owner = true;
 };

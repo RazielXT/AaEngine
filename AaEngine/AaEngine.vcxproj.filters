@@ -20,6 +20,9 @@
     <Filter Include="Source Files\Resources\Model">
       <UniqueIdentifier>{7994dc92-769a-4966-a602-e80074cf9046}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Resources\Animation">
+      <UniqueIdentifier>{c9b9b846-30a4-4079-a3cb-1719e066963a}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\Resources\Shader">
       <UniqueIdentifier>{8cb99154-8f4e-42fd-bf9e-4d332780f547}</UniqueIdentifier>
     </Filter>
@@ -110,6 +113,9 @@
       <Filter>Source Files\Resources\Model</Filter>
     </ClCompile>
     <ClCompile Include="source\Resources\Model\OgreMeshFileParser.cpp">
+      <Filter>Source Files\Resources\Model</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Resources\Model\OgreSkeletonFileParser.cpp">
       <Filter>Source Files\Resources\Model</Filter>
     </ClCompile>
     <ClCompile Include="source\Resources\Shader\ShaderCompiler.cpp">
@@ -434,6 +440,12 @@
     </ClInclude>
     <ClInclude Include="source\Resources\Model\OgreMeshFileParser.h">
       <Filter>Source Files\Resources\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Resources\Model\OgreSkeletonFileParser.h">
+      <Filter>Source Files\Resources\Model</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Resources\Animation\SkeletalAnimation.h">
+      <Filter>Source Files\Resources\Animation</Filter>
     </ClInclude>
     <ClInclude Include="source\Resources\Shader\ShaderCompiler.h">
       <Filter>Source Files\Resources\Shader</Filter>

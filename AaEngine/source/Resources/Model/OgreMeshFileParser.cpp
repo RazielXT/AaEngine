@@ -1,5 +1,8 @@
 #include "Resources/Model/OgreMeshFileParser.h"
+#include "Resources/Animation/SkeletalAnimation.h"
+#include "Resources/Model/OgreSkeletonFileParser.h"
 #include "Utils/Logger.h"
+#include <filesystem>
 #include <map>
 
 using namespace OgreMeshFileParser;
@@ -232,6 +235,15 @@ void readBoundsInfo(std::ifstream& stream, MeshInfo& info)
 	info.boundingBox.Extents = (max - min) / 2;
 
 	readData(stream, &info.boundingSphere.Radius, 1);
+}
+
+BoneAssignment readBoneAssignment(std::ifstream& stream)
+{
+	BoneAssignment assignment;
+	readData(stream, &assignment.vertexIndex, 1);
+	readData(stream, &assignment.boneHandle, 1);
+	readData(stream, &assignment.weight, 1);
+	return assignment;
 }
 
 void readSubMeshNameTable(std::ifstream& stream, MeshInfo& info)
@@ -536,6 +548,7 @@ void readSubMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)
 
 	bool useSharedVertices;
 	readData(stream, &useSharedVertices, 1);
+	submesh.usesSharedVertices = useSharedVertices;
 
 	readData(stream, &submesh.model->indexCount, 1);
 
@@ -585,9 +598,9 @@ void readSubMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)
 			case M_SUBMESH_OPERATION:
 				readSubMeshOperation(stream, *submesh.model);
 				break;
-				// 			case M_SUBMESH_BONE_ASSIGNMENT:
-				// 				readSubMeshBoneAssignment(stream, info);
-				// 				break;
+			case M_SUBMESH_BONE_ASSIGNMENT:
+				submesh.boneAssignments.push_back(readBoneAssignment(stream));
+				break;
 			case M_SUBMESH_TEXTURE_ALIAS:
 				seenTexAlias = true;
 				auto aliasName = readString(stream);
@@ -640,12 +653,12 @@ void readMesh(std::ifstream& stream, MeshInfo& info, ModelParseOptions o)
 			case M_SUBMESH:
 				readSubMesh(stream, info, o);
 				break;
-				// 			case M_MESH_SKELETON_LINK:
-				// 				readSkeletonLink(stream, pMesh, listener);
-				// 				break;
-				// 			case M_MESH_BONE_ASSIGNMENT:
-				// 				readMeshBoneAssignment(stream, pMesh);
-				// 				break;
+			case M_MESH_SKELETON_LINK:
+				info.skeletonName = readString(stream);
+				break;
+			case M_MESH_BONE_ASSIGNMENT:
+				info.sharedBoneAssignments.push_back(readBoneAssignment(stream));
+				break;
 				// 			case M_MESH_LOD_LEVEL:
 				// 				readMeshLodLevel(stream, pMesh);
 				// 				break;
@@ -723,6 +736,43 @@ MeshInfo OgreMeshFileParser::load(std::string filename, ModelParseOptions o)
 	{
 		Logger::logError("failed to load model file " + filename);
 		return {};
+	}
+
+	if (!out.skeletonName.empty())
+	{
+		auto skeletonPath = std::filesystem::path(filename).parent_path() / out.skeletonName;
+		if (!skeletonPath.has_extension())
+			skeletonPath += ".skeleton";
+		out.skeleton = OgreSkeletonFileParser::load(skeletonPath.string());
+		if (!out.skeleton)
+			Logger::logWarning("Failed to load linked skeleton " + skeletonPath.string());
+		else
+		{
+			for (auto& submesh : out.submeshes)
+			{
+				submesh.model->skinning = std::make_shared<SkeletalAnimation::MeshBinding>();
+				submesh.model->skinning->skeleton = out.skeleton;
+
+				const auto& assignments = submesh.usesSharedVertices
+					? out.sharedBoneAssignments : submesh.boneAssignments;
+				for (const auto& assignment : assignments)
+				{
+					auto bone = std::find_if(out.skeleton->bones.begin(), out.skeleton->bones.end(),
+						[&assignment](const SkeletalAnimation::Bone& value)
+						{
+							return value.sourceId == assignment.boneHandle;
+						});
+					if (bone == out.skeleton->bones.end())
+						continue;
+
+					submesh.model->skinning->influences.push_back({
+						assignment.vertexIndex,
+						static_cast<uint32_t>(bone - out.skeleton->bones.begin()),
+						assignment.weight
+					});
+				}
+			}
+		}
 	}
 
 	return out;

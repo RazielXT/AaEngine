@@ -171,6 +171,7 @@
     <ClCompile Include="source\Resources\Compute\GenerateMipsComputeShader.cpp" />
     <ClCompile Include="source\FrameCompositor\Tasks\ImguiDebugWindowTask.cpp" />
     <ClCompile Include="source\Resources\Model\OgreMeshFileParser.cpp" />
+    <ClCompile Include="source\Resources\Model\OgreSkeletonFileParser.cpp" />
     <ClCompile Include="source\Scene\RenderQueue.cpp" />
     <ClCompile Include="source\RenderCore\GpuTexture.cpp" />
     <ClCompile Include="source\RenderCore\GpuTextureReadback.cpp" />
@@ -290,6 +291,8 @@
     <ClInclude Include="source\Resources\Shader\ShaderResources.h" />
     <ClInclude Include="source\Utils\MathUtils.h" />
     <ClInclude Include="source\Resources\Model\OgreMeshFileParser.h" />
+    <ClInclude Include="source\Resources\Model\OgreSkeletonFileParser.h" />
+    <ClInclude Include="source\Resources\Animation\SkeletalAnimation.h" />
     <ClInclude Include="source\Scene\RenderQueue.h" />
     <ClInclude Include="source\RenderCore\GpuTexture.h" />
     <ClInclude Include="source\RenderCore\GpuTextureReadback.h" />

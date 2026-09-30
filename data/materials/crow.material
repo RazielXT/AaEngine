@@ -1,0 +1,9 @@
+import basic.material
+
+material crow : Color
+{
+	texture Diffuse
+	{
+		file crow.png
+	}
+}

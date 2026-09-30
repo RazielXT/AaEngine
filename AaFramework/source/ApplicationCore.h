@@ -3,6 +3,7 @@
 #include "RenderCore/RenderSystem.h"
 #include "RenderCore/ShadowMaps.h"
 #include "Scene/RenderWorld.h"
+#include "Scene/EntityInstancing.h"
 #include "RenderObject/DrawPrimitives.h"
 #include "FrameCompositor/FrameCompositor.h"
 #include "Resources/GraphicsResources.h"
@@ -10,8 +11,15 @@
 #include "Physics/TerrainPhysics.h"
 #include "Physics/WaterSimInteractionUpdater.h"
 #include "RenderObject/Sky/SkyRendering.h"
+#include "RenderObject/Grass/Grass.h"
+#include "RenderObject/Terrain/ProgressiveTerrain.h"
+#include "RenderObject/Vegetation/Vegetation.h"
+#include "RenderObject/WaterSim/WaterSim.h"
 #include "ECS/Scene.h"
 #include "Managers/EntityRenderManager.h"
+#include "Managers/PhysicsSystem.h"
+#include "Managers/RenderFacilitySystems.h"
+#include "Managers/WaterSystem.h"
 
 #include <memory>
 #include <vector>
@@ -53,10 +61,22 @@ public:
 	RenderSystem renderSystem;
 	GraphicsResources resources;
 	RenderWorld renderWorld;
+	RenderServices renderServices;
+	InstancingManager instancing;
+	ProgressiveTerrain terrain;
+	Vegetation vegetation;
+	Grass grass;
+	WaterSim water;
+	PhysicsManager physicsMgr;
 	ECS::Scene scene;
 	EntityRenderManager entityRenderManager;
+	PhysicsSystem physicsSystem;
+	TerrainSystem terrainSystem;
+	VegetationSystem vegetationSystem;
+	GrassSystem grassSystem;
+	InstancingSystem instancingSystem;
+	WaterSystem waterSystem;
 	FrameParameters params;
-	PhysicsManager physicsMgr;
 	TerrainPhysics terrainPhysics;
 	WaterSimInteractionUpdater waterInteraction;
 	FrameCompositor* compositor;

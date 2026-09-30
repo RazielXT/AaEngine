@@ -1,22 +1,26 @@
 #pragma once
 
 #include "Scene/RenderQueue.h"
-#include "Scene/EntityInstancing.h"
 #include "Scene/RenderObject.h"
-#include "RenderObject/WaterSim/WaterSim.h"
-#include "RenderObject/Terrain/ProgressiveTerrain.h"
-#include "RenderObject/Vegetation/Vegetation.h"
-#include "RenderObject/Grass/Grass.h"
 #include "Scene/SceneGraph.h"
 #include <unordered_map>
+
+class SceneObjectProvider
+{
+public:
+	virtual ~SceneObjectProvider() = default;
+	virtual RenderEntity* getEntity(ObjectId id) const = 0;
+	virtual ObjectTransformation getTransformation(ObjectId id) const = 0;
+	virtual void setTransformation(ObjectId id, const ObjectTransformation& transformation) = 0;
+	virtual Vector3 getCenterPosition(ObjectId id) const = 0;
+};
 
 struct SceneObject
 {
 	ObjectId id;
 	ObjectType type;
 	RenderEntity* entity{};
-	void* owner{};
-	void* item{};
+	SceneObjectProvider* provider{};
 
 	operator bool() const { return entity; }
 
@@ -42,10 +46,10 @@ public:
 	RenderWorld(GraphicsResources& r);
 	~RenderWorld();
 
-	void initialize(RenderSystem& rs);
-
 	void update();
 	void clear();
+	void provideObjects(ObjectType type, SceneObjectProvider& provider);
+	void removeObjects(ObjectType type, SceneObjectProvider& provider);
 
 	RenderEntity* createEntity(EntityCreateProperties props = {});
 	RenderEntity* createEntity(const ObjectTransformation&, VertexBufferModel&, EntityCreateProperties = {});
@@ -61,18 +65,7 @@ public:
 	RenderQueue createManualQueue(MaterialTechnique technique = MaterialTechnique::Default, Order order = Order::Normal);
 
 	RenderObjectsStorage* getRenderables(Order order);
-
 	SceneGraph graph;
-
-	InstancingManager instancing;
-
-	WaterSim water;
-
-	ProgressiveTerrain terrain;
-
-	Vegetation vegetation;
-
-	Grass grass;
 
 private:
 	
@@ -89,4 +82,5 @@ private:
 	std::set<RenderEntity*> entities;
 
 	std::vector<std::unique_ptr<RenderQueue>> queues;
+	std::unordered_map<ObjectType, SceneObjectProvider*> objectProviders;
 };

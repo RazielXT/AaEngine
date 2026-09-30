@@ -58,8 +58,10 @@ public:
 	void enableUpdating(bool enabled);
 
 	void clear();
+	void detach(RenderWorld& renderWorld);
+	RenderEntity* getRenderEntity() const { return entity; }
 
-	void createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch);
+	void createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, const ProgressiveTerrain& terrain);
 
 	void update(ID3D12GraphicsCommandList* commandList, const Vector3& cameraPos, const ProgressiveTerrain& terrain);
 	void updateCulling(ID3D12GraphicsCommandList* commandList, const Camera& camera, const ProgressiveTerrain& terrain, UINT viewIndex = 0);

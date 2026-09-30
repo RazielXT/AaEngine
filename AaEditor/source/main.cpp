@@ -286,21 +286,6 @@ public:
 			auto model = app.resources.models.getCoreModel(meshName);
 			auto material = app.resources.materials.getMaterial(type == Tire ? "Tire" : "General");
 
-			auto ent = app.renderWorld.createEntity();
-			ent->setPosition(pos);
-			ent->setOrientation(getRandomQuaternion());
-			ent->geometry.fromModel(*model);
-			ent->material = material;
-
-			if (type != Tire)
-				ent->Material().setParam("MaterialColor", getRandomSrgbColor());
-
-			// --- Physics body ---
-			JPH::BodyID id{};
-			BodyParams bodyParams;
-			bodyParams.mass = getRandomFloat(1.0f, 3.0f);
-			bodyParams.velocity = shootVelocity;
-
 			Vector3 scale;
 
 			if (type == Sphere)
@@ -315,32 +300,57 @@ public:
 				float yz = getRandomFloat(0.5f, 1.0f);
 				scale = Vector3(getRandomFloat(0.2f, 0.5f), yz, yz);
 
-				bodyParams.restitution = 0.6f;
 			}
 			else
 				scale = Vector3(getRandomFloat(0.5f, 1.0f), getRandomFloat(0.5f, 1.0f), getRandomFloat(0.5f, 1.0f));
 
-			ent->setScale(scale);
+			ObjectTransformation transformation;
+			transformation.position = pos;
+			transformation.orientation = getRandomQuaternion();
+			transformation.scale = scale;
+
+			ECS::RenderComponent render;
+			render.model = model;
+			render.material = material;
+			auto entity = app.entityRenderManager.create("Physics Object", transformation, render);
+			auto* ent = app.entityRenderManager.getRenderEntity(entity);
+
+			if (type != Tire)
+				ent->Material().setParam("MaterialColor", getRandomSrgbColor());
+
+			ECS::RigidBodyComponent rigidBody;
+			rigidBody.motionType = ECS::PhysicsMotionType::Dynamic;
+			rigidBody.mass = getRandomFloat(1.0f, 3.0f);
+			rigidBody.velocity = shootVelocity;
+			if (type == Tire)
+				rigidBody.restitution = 0.6f;
+
+			ECS::ColliderComponent collider;
 
 			if (type == Sphere)
 			{
-				float radius = model->bbox.Extents.x * scale.x;
-				id = app.physicsMgr.createSphere(radius, pos, bodyParams);
+				collider.type = ECS::ColliderType::Sphere;
+				collider.radius = model->bbox.Extents.x * scale.x;
 			}
 			else if (type == Cylinder)
 			{
-				id = app.physicsMgr.createCylinder(1.0f, 1.0f, ent->getTransformation(), {}, bodyParams);
+				collider.type = ECS::ColliderType::Cylinder;
+				collider.height = 1.0f;
+				collider.radius = 1.0f;
 			}
 			else if (type == Tire)
 			{
-				id = app.physicsMgr.createConvexBody(model->positions, ent->getTransformation(), bodyParams);
+				collider.type = ECS::ColliderType::Convex;
+				collider.model = model;
 			}
 			else //box
 			{
-				id = app.physicsMgr.createBox({ 0.5f, 0.5f, 0.5f }, ent->getTransformation(), {}, bodyParams);
+				collider.type = ECS::ColliderType::Box;
+				collider.extents = { 0.5f, 0.5f, 0.5f };
 			}
 
-			app.physicsMgr.dynamicBodies.push_back({ ent, id });
+			app.scene.AddComponent(entity, collider);
+			app.scene.AddComponent(entity, rigidBody);
 		}
 
 		if (activeCameraHandler)

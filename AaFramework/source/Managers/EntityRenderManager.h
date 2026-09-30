@@ -13,15 +13,23 @@ public:
 	~EntityRenderManager();
 
 	ECS::Entity create(std::string name, const ObjectTransformation& transformation,
+		ECS::Entity parent = {});
+	ECS::Entity create(std::string name, const ObjectTransformation& transformation,
 		const ECS::RenderComponent& render, ECS::Entity parent = {});
+
+	void bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, std::string role,
+		ECS::RenderBindingOwnership ownership = ECS::RenderBindingOwnership::External,
+		bool syncTransform = true);
+	void unbindRenderObject(ObjectId objectId);
 
 	ECS::Entity getEntity(ObjectId objectId) const;
 	ObjectId getObjectId(ECS::Entity entity) const;
 	RenderEntity* getRenderEntity(ECS::Entity entity) const;
+	const std::vector<ECS::RenderBinding>* getRenderBindings(ECS::Entity entity) const;
 
 private:
 	void addRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);
-	void removeRenderEntity(ECS::Entity entity, ECS::EntityRenderInfoComponent& runtime);
+	void removeRenderEntities(ECS::Entity entity, ECS::EntityRenderInfoComponent& runtime);
 	void rebuildRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);
 	void updateTransform(ECS::Entity entity, ECS::TransformComponent& component);
 

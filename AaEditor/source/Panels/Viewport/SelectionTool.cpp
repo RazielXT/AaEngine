@@ -81,7 +81,7 @@ void SelectionTool::onPick(const EntityPicker::PickInfo& pickInfo, bool ctrlActi
 	{
 		auto obj = app.renderWorld.getObject(selectedId);
 		Logger::log(std::format("Picked '{}' at ({:.2f}, {:.2f}, {:.2f})", obj.getName(), pickInfo.position.x, pickInfo.position.y, pickInfo.position.z));
-		selection.select(selectedId, ctrlActive, app.renderWorld);
+		selection.select(selectedId, ctrlActive);
 	}
 	else if (!ctrlActive)
 	{
@@ -102,7 +102,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 {
 	if (ImGui::IsKeyPressed(ImGuiKey_Delete))
 	{
-		selection.remove(app.renderWorld);
+		selection.remove();
 	}
 
 	auto gizmoType = (ImGuizmo::OPERATION)transformButtons.options[transformButtons.current].value;
@@ -112,7 +112,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 		if (gizmoReset)
 			for (auto& s : selection)
 			{
-				s.obj.setTransformation(s.origin);
+				selection.setTransformation(s, s.origin);
 			}
 
 		ImGuizmo::Enable(false); //reset gizmo cache
@@ -141,7 +141,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 		XMFLOAT4X4 cameraProjection;
 		XMStoreFloat4x4(&cameraProjection, ctx.camera.getProjectionMatrixNoReverse());
 
-		auto objTransformation = selection.back().obj.getTransformation();
+		auto objTransformation = selection.getTransformation(selection.back());
 		auto gizmoCenter = objTransformation.position;
 
 		XMFLOAT4X4 transform;
@@ -151,7 +151,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 			gizmoCenter = {};
 			for (auto& s : selection)
 			{
-				gizmoCenter += s.obj.getCenterPosition();
+				gizmoCenter += selection.getCenterPosition(s);
 			}
 			gizmoCenter /= (float)selection.size();
 
@@ -185,7 +185,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 
 			for (auto& s : selection)
 			{
-				auto newTransform = s.obj.getTransformation() + objTransformation;
+				auto newTransform = selection.getTransformation(s) + objTransformation;
 
 				if (gizmoType == ImGuizmo::OPERATION::ROTATE)
 				{
@@ -203,7 +203,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 					newTransform.position = gizmoCenter + offCenter;
 				}
 
-				s.obj.setTransformation(newTransform);
+				selection.setTransformation(s, newTransform);
 			}
 		}
 

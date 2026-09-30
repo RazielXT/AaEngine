@@ -114,10 +114,16 @@ namespace
 		return shape;
 	}
 
-	RefConst<Shape> CreateSphereShape(float radius)
+	RefConst<Shape> CreateSphereShape(float radius, Vec3 offset, Vec3 scale)
 	{
 		RefConst<Shape> shape;
 		shape = new SphereShape(radius);
+
+		if (offset != Vec3::sReplicate(0.0f))
+			shape = RotatedTranslatedShapeSettings(offset, Quat::sIdentity(), shape).Create().Get();
+
+		if (scale != Vec3::sReplicate(1.0f))
+			shape = new ScaledShape(shape, scale);
 
 		return shape;
 	}
@@ -131,7 +137,12 @@ static void applyBodyParams(BodyCreationSettings& s, const BodyParams& params)
 	s.mAngularDamping = params.angularDamping;
 	s.mLinearVelocity = toVec3(params.velocity);
 
-	if (params.mass > 0)
+	if (params.kinematic)
+	{
+		s.mMotionType = EMotionType::Kinematic;
+		s.mObjectLayer = Layers::MOVING;
+	}
+	else if (params.mass > 0)
 	{
 		s.mMotionType = EMotionType::Dynamic;
 		s.mObjectLayer = Layers::MOVING;
@@ -150,8 +161,8 @@ JPH::BodyID PhysicsManager::createBox(Vector3 extends, const ObjectTransformatio
 	BodyCreationSettings creation_settings(CreateBoxShape(toVec3(extends), toVec3(offset), toVec3(t.scale)), toVec3(t.position), toQuat(t.orientation), EMotionType::Static, Layers::NON_MOVING);
 	applyBodyParams(creation_settings, params);
 
-	bool isDynamic = params.mass > 0;
-	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isDynamic ? EActivation::Activate : EActivation::DontActivate);
+	bool isMoving = params.mass > 0 || params.kinematic;
+	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isMoving ? EActivation::Activate : EActivation::DontActivate);
 }
 
 JPH::BodyID PhysicsManager::createCylinder(float height, float radius, const ObjectTransformation& t, Vector3 offset, const BodyParams& params /*= {}*/)
@@ -159,17 +170,17 @@ JPH::BodyID PhysicsManager::createCylinder(float height, float radius, const Obj
 	BodyCreationSettings creation_settings(CreateCylinderShape(height, radius, toVec3(offset), Vec3(t.scale.x, t.scale.y, t.scale.x)), toVec3(t.position), toQuat(t.orientation), EMotionType::Static, Layers::NON_MOVING);
 	applyBodyParams(creation_settings, params);
 
-	bool isDynamic = params.mass > 0;
-	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isDynamic ? EActivation::Activate : EActivation::DontActivate);
+	bool isMoving = params.mass > 0 || params.kinematic;
+	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isMoving ? EActivation::Activate : EActivation::DontActivate);
 }
 
-JPH::BodyID PhysicsManager::createSphere(float radius, Vector3 position, const BodyParams& params)
+JPH::BodyID PhysicsManager::createSphere(float radius, const ObjectTransformation& t, Vector3 offset, const BodyParams& params)
 {
-	BodyCreationSettings creation_settings(CreateSphereShape(radius), toVec3(position), Quat::sIdentity(), EMotionType::Static, Layers::NON_MOVING);
+	BodyCreationSettings creation_settings(CreateSphereShape(radius, toVec3(offset), toVec3(t.scale)), toVec3(t.position), toQuat(t.orientation), EMotionType::Static, Layers::NON_MOVING);
 	applyBodyParams(creation_settings, params);
 
-	bool isDynamic = params.mass > 0;
-	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isDynamic ? EActivation::Activate : EActivation::DontActivate);
+	bool isMoving = params.mass > 0 || params.kinematic;
+	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isMoving ? EActivation::Activate : EActivation::DontActivate);
 }
 
 JPH::BodyID PhysicsManager::createConvexBody(const std::vector<Vector3>& points, const ObjectTransformation& t, const BodyParams& params)
@@ -190,8 +201,8 @@ JPH::BodyID PhysicsManager::createConvexBody(const std::vector<Vector3>& points,
 	BodyCreationSettings creation_settings(shape, toVec3(t.position), toQuat(t.orientation), EMotionType::Static, Layers::NON_MOVING);
 	applyBodyParams(creation_settings, params);
 
-	bool isDynamic = params.mass > 0;
-	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isDynamic ? EActivation::Activate : EActivation::DontActivate);
+	bool isMoving = params.mass > 0 || params.kinematic;
+	return system->GetBodyInterface().CreateAndAddBody(creation_settings, isMoving ? EActivation::Activate : EActivation::DontActivate);
 }
 
 static void createTriangles(const std::vector<Vector3>& points, const std::vector<uint32_t>& indices, TriangleList& triangles, PhysicsMaterialList& materials)
@@ -263,6 +274,10 @@ void PhysicsManager::update(float deltaTime)
 			u->updatePhysics(fixedTimeStep);
 
 		system->Update(fixedTimeStep, 1, &temp_allocator, &job_system);
+
+		for (auto u : updaters)
+			u->afterPhysics(fixedTimeStep);
+
 		accumulator -= fixedTimeStep;
 		steps++;
 	}
@@ -270,18 +285,6 @@ void PhysicsManager::update(float deltaTime)
 	if (steps == maxSteps)
 		accumulator = 0.0f;
 
-	Vec3 pos{};
-	Quat quat{};
-
-	for (auto& info : dynamicBodies)
-	{
-		if (system->GetBodyInterface().IsActive(info.id))
-		{
-			system->GetBodyInterface().GetPositionAndRotation(info.id, pos, quat);
-			Quaternion q{ quat.GetX(), quat.GetY(), quat.GetZ(), quat.GetW() };
-			info.entity->setPositionOrientation(Vector3{ pos.GetX(), pos.GetY(), pos.GetZ() }, q);
-		}
-	}
 }
 
 void PhysicsManager::enableUpdate(bool enable)
@@ -346,11 +349,23 @@ JPH::BodyID PhysicsManager::createHeightField(const float* heights, uint32_t res
 
 void PhysicsManager::removeBody(JPH::BodyID id)
 {
-	if (!id.IsInvalid())
+	unregisterDynamicBody(id);
+	if (system && !id.IsInvalid())
 	{
 		system->GetBodyInterface().RemoveBody(id);
 		system->GetBodyInterface().DestroyBody(id);
 	}
+}
+
+void PhysicsManager::registerDynamicBody(JPH::BodyID id)
+{
+	if (!id.IsInvalid())
+		dynamicBodies.push_back({ id });
+}
+
+void PhysicsManager::unregisterDynamicBody(JPH::BodyID id)
+{
+	std::erase_if(dynamicBodies, [id](const RegisteredBody& body) { return body.id == id; });
 }
 
 PhysicsManager::Allocator::Allocator()

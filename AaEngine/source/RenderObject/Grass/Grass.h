@@ -73,9 +73,11 @@ public:
 
 	void initialize(RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch);
 
-	void createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch);
+	void createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, const ProgressiveTerrain& terrain);
 
 	void clear();
+	void detach(RenderWorld& renderWorld);
+	RenderEntity* getRenderEntity() const { return entity; }
 	void enableUpdating(bool enabled);
 
 	void update(ID3D12GraphicsCommandList* commandList, const Camera& camera, const ProgressiveTerrain& terrain);

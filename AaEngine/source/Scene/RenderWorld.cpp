@@ -26,19 +26,16 @@ RenderWorld::~RenderWorld()
 	}
 }
 
-void RenderWorld::initialize(RenderSystem& renderSystem)
+void RenderWorld::provideObjects(ObjectType type, SceneObjectProvider& provider)
 {
-	GlobalQueueMarker marker(renderSystem.core.commandQueue, "InitializeSceneManager");
+	objectProviders[type] = &provider;
+}
 
-	ResourceUploadBatch batch(renderSystem.core.device);
-	batch.Begin();
-
-	instancing.initialize(renderSystem, resources);
-	vegetation.initialize(renderSystem, resources, batch);
-	grass.initialize(renderSystem, resources, batch);
-
-	auto uploadResourcesFinished = batch.End(renderSystem.core.commandQueue);
-	uploadResourcesFinished.wait();
+void RenderWorld::removeObjects(ObjectType type, SceneObjectProvider& provider)
+{
+	auto it = objectProviders.find(type);
+	if (it != objectProviders.end() && it->second == &provider)
+		objectProviders.erase(it);
 }
 
 void RenderWorld::update()
@@ -94,12 +91,10 @@ RenderEntity* RenderWorld::getEntity(ObjectId globalId) const
 			}
 		}
 	}
-	else if (type == ObjectType::Instanced)
-	{
-		auto group = instancing.getGroup(globalId.getGroupId());
 
-		return group ? group->getEntity(globalId.getLocalIdx()) : nullptr;
-	}
+	auto provider = objectProviders.find(type);
+	if (provider != objectProviders.end())
+		return provider->second->getEntity(globalId);
 
 	return nullptr;
 }
@@ -116,19 +111,15 @@ SceneObject RenderWorld::getObject(ObjectId globalId)
 			if (r.order == o)
 			{
 				auto id = globalId.getLocalIdx();
-				return { globalId, type, (RenderEntity*)r.getObject(id), this };
+				return { globalId, type, (RenderEntity*)r.getObject(id) };
 			}
 		}
 	}
-	else if (type == ObjectType::Instanced)
-	{
-		auto group = instancing.getGroup(globalId.getGroupId());
-		if (!group || globalId.getLocalIdx() >= group->entities.size())
-			return {};
-		auto& item = group->entities[globalId.getLocalIdx()];
 
-		return { globalId, type, group->getEntity(globalId.getLocalIdx()), &instancing, &item };
-	}
+	auto provider = objectProviders.find(type);
+	if (provider != objectProviders.end())
+		if (auto* entity = provider->second->getEntity(globalId))
+			return { globalId, type, entity, provider->second };
 
 	return {};
 }
@@ -214,7 +205,6 @@ void RenderWorld::updateTransformations()
 		r.updateTransformation();
 	}
 
-	instancing.update();
 }
 
 Order RenderWorld::getOrder(RenderEntity* entity)
@@ -244,17 +234,14 @@ void RenderWorld::clear()
 
 	entities.clear();
 
-	instancing.clear();
-	
-	water.clear();
 }
 
 ObjectTransformation SceneObject::getTransformation() const
 {
 	if (type == ObjectType::Entity)
 		return entity->getTransformation();
-	if (type == ObjectType::Instanced)
-		return ((InstancedEntity*)item)->transformation;
+	if (provider)
+		return provider->getTransformation(id);
 
 	return {};
 }
@@ -263,19 +250,16 @@ void SceneObject::setTransformation(const ObjectTransformation& transformation)
 {
 	if (type == ObjectType::Entity)
 		entity->setTransformation(transformation, false);
-	if (type == ObjectType::Instanced)
-	{
-		((InstancingManager*)owner)->updateEntity(id, transformation);
-		((InstancedEntity*)item)->transformation = transformation;
-	}
+	if (provider)
+		provider->setTransformation(id, transformation);
 }
 
 Vector3 SceneObject::getCenterPosition() const
 {
 	if (type == ObjectType::Entity)
 		return entity->getWorldBoundingBox().Center;
-	if (type == ObjectType::Instanced)
-		return ((InstancedEntity*)item)->transformation.position;
+	if (provider)
+		return provider->getCenterPosition(id);
 
 	return {};
 }

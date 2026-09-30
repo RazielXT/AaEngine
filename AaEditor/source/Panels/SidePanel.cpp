@@ -26,6 +26,7 @@ SidePanel::~SidePanel() = default;
 void SidePanel::draw()
 {
 	ImGui::Begin("SidePanel");
+	selection.prune();
 
 	if (ImGui::CollapsingHeader("Rendering"), ImGuiTreeNodeFlags_DefaultOpen)
 	{
@@ -51,19 +52,29 @@ void SidePanel::draw()
 			ImGui::Text("Selected count %d", selection.size());
 
 			auto& selected = selection.back();
-			ImGui::Text("EntityId %#010x", selected.obj.id);
-			ImGui::Text("Entity name %s", selected.obj.getName().c_str());
-			auto objTransformation = selected.obj.getTransformation();
+			if (selection.isEcsEntity(selected))
+			{
+				auto* name = app.scene.GetComponent<ECS::NameComponent>(selected.entity);
+				ImGui::Text("Entity %u:%u", selected.entity.index, selected.entity.generation);
+				ImGui::Text("Entity name %s", name ? name->name.c_str() : "");
+			}
+			else if (auto object = selection.getObject(selected))
+			{
+				ImGui::Text("ObjectId %#010x", object.id.value);
+				ImGui::Text("Entity name %s", object.getName().c_str());
+			}
+			auto objTransformation = selection.getTransformation(selected);
 			ImGui::Text("Entity pos %f %f %f", objTransformation.position.x, objTransformation.position.y, objTransformation.position.z);
-			ImGui::Text("Entity vertex count %d", selected.obj.entity->geometry.vertexCount ? selected.obj.entity->geometry.vertexCount : selected.obj.entity->geometry.indexCount);
+			if (auto* entity = selection.getRenderEntity(selected))
+				ImGui::Text("Entity vertex count %d", entity->geometry.vertexCount ? entity->geometry.vertexCount : entity->geometry.indexCount);
 		}
 	}
 
 	if (ImGui::CollapsingHeader("Material") && !selection.empty())
 	{
 		auto& selected = selection.back();
-		auto* entity = selected.obj.entity;
-		auto* material = entity->material;
+		auto* entity = selection.getRenderEntity(selected);
+		auto* material = entity ? entity->material : nullptr;
 
 		if (material)
 		{
@@ -142,6 +153,169 @@ void SidePanel::draw()
 		}
 	}
 
+	if (!selection.empty() && selection.isEcsEntity(selection.back()))
+	{
+		const ECS::Entity selectedEntity = selection.back().entity;
+		if (auto* rigidBody = app.scene.GetComponent<ECS::RigidBodyComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Rigid Body Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				const char* motionTypes[] = { "Static", "Kinematic", "Dynamic" };
+				int motionType = static_cast<int>(rigidBody->motionType);
+				bool changed = ImGui::Combo("Motion type", &motionType, motionTypes, static_cast<int>(std::size(motionTypes)));
+				if (changed)
+				{
+					rigidBody->motionType = static_cast<ECS::PhysicsMotionType>(motionType);
+					if (rigidBody->motionType == ECS::PhysicsMotionType::Dynamic && rigidBody->mass <= 0.0f)
+						rigidBody->mass = 1.0f;
+				}
+				changed |= ImGui::DragFloat("Mass", &rigidBody->mass, 0.05f, 0.01f, 10000.0f);
+				changed |= ImGui::SliderFloat("Friction", &rigidBody->friction, 0.0f, 1.0f);
+				changed |= ImGui::SliderFloat("Restitution", &rigidBody->restitution, 0.0f, 1.0f);
+				changed |= ImGui::DragFloat("Linear damping", &rigidBody->linearDamping, 0.01f, 0.0f, 10.0f);
+				changed |= ImGui::DragFloat("Angular damping", &rigidBody->angularDamping, 0.01f, 0.0f, 10.0f);
+				if (changed)
+					app.scene.NotifyComponentChanged<ECS::RigidBodyComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Rigid Body Component"))
+					app.scene.RemoveComponent<ECS::RigidBodyComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* collider = app.scene.GetComponent<ECS::ColliderComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Collider Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				const char* colliderTypes[] = { "Box", "Sphere", "Cylinder", "Convex", "Mesh" };
+				int colliderType = static_cast<int>(collider->type);
+				bool changed = ImGui::Combo("Shape", &colliderType, colliderTypes, static_cast<int>(std::size(colliderTypes)));
+				if (changed)
+				{
+					collider->type = static_cast<ECS::ColliderType>(colliderType);
+					if ((collider->type == ECS::ColliderType::Convex || collider->type == ECS::ColliderType::Mesh) && !collider->model)
+						if (auto* render = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity))
+							collider->model = render->model;
+				}
+
+				if (collider->type == ECS::ColliderType::Box)
+					changed |= ImGui::DragFloat3("Extents", &collider->extents.x, 0.05f, 0.01f, 10000.0f);
+				if (collider->type == ECS::ColliderType::Sphere || collider->type == ECS::ColliderType::Cylinder)
+					changed |= ImGui::DragFloat("Radius", &collider->radius, 0.05f, 0.01f, 10000.0f);
+				if (collider->type == ECS::ColliderType::Cylinder)
+					changed |= ImGui::DragFloat("Height", &collider->height, 0.05f, 0.01f, 10000.0f);
+				changed |= ImGui::DragFloat3("Offset", &collider->offset.x, 0.05f);
+				if (changed)
+					app.scene.NotifyComponentChanged<ECS::ColliderComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Collider Component"))
+					app.scene.RemoveComponent<ECS::ColliderComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* water = app.scene.GetComponent<ECS::WaterComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Water Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				bool changed = ImGui::Checkbox("Update simulation", &water->updateSimulation);
+				changed |= ImGui::Checkbox("Update LOD", &water->updateLod);
+				if (changed)
+					app.scene.NotifyComponentChanged<ECS::WaterComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Water Component"))
+					app.scene.RemoveComponent<ECS::WaterComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* terrain = app.scene.GetComponent<ECS::TerrainComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Terrain Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				if (ImGui::Checkbox("Update LOD", &terrain->updateLod))
+					app.scene.NotifyComponentChanged<ECS::TerrainComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Terrain Component"))
+					app.scene.RemoveComponent<ECS::TerrainComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* vegetation = app.scene.GetComponent<ECS::VegetationComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Vegetation Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				if (ImGui::Checkbox("Update vegetation", &vegetation->updating))
+					app.scene.NotifyComponentChanged<ECS::VegetationComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Vegetation Component"))
+					app.scene.RemoveComponent<ECS::VegetationComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* grass = app.scene.GetComponent<ECS::GrassComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Grass Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				if (ImGui::Checkbox("Update grass", &grass->updating))
+					app.scene.NotifyComponentChanged<ECS::GrassComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Grass Component"))
+					app.scene.RemoveComponent<ECS::GrassComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* instancing = app.scene.GetComponent<ECS::InstancingComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Instancing Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				if (ImGui::Checkbox("Update instances", &instancing->updating))
+					app.scene.NotifyComponentChanged<ECS::InstancingComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Instancing Component"))
+					app.scene.RemoveComponent<ECS::InstancingComponent>(selectedEntity);
+			}
+		}
+
+		auto componentExists = [this]<typename T>()
+		{
+			for (ECS::Entity entity : app.scene.Entities())
+				if (app.scene.HasComponent<T>(entity))
+					return true;
+			return false;
+		};
+
+		const bool canAddTerrain = !componentExists.operator()<ECS::TerrainComponent>();
+		const bool canAddVegetation = !componentExists.operator()<ECS::VegetationComponent>();
+		const bool canAddGrass = !componentExists.operator()<ECS::GrassComponent>();
+		const bool canAddInstancing = !componentExists.operator()<ECS::InstancingComponent>();
+		const bool canAddRigidBody = !app.scene.HasComponent<ECS::RigidBodyComponent>(selectedEntity);
+		const bool canAddCollider = !app.scene.HasComponent<ECS::ColliderComponent>(selectedEntity);
+		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider)
+			&& ImGui::CollapsingHeader("Add Component"))
+		{
+			if (canAddRigidBody && ImGui::Button("Rigid Body Component"))
+				app.scene.AddComponent(selectedEntity, ECS::RigidBodyComponent{});
+			if (canAddCollider && ImGui::Button("Collider Component"))
+			{
+				ECS::ColliderComponent collider;
+				if (auto* renderEntity = app.entityRenderManager.getRenderEntity(selectedEntity))
+				{
+					collider.extents = renderEntity->getBoundingBox().Extents;
+					collider.offset = renderEntity->getBoundingBox().Center;
+				}
+				if (auto* render = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity))
+					collider.model = render->model;
+				app.scene.AddComponent(selectedEntity, collider);
+			}
+			if (canAddTerrain && ImGui::Button("Terrain Component"))
+				app.scene.AddComponent(selectedEntity, ECS::TerrainComponent{});
+			if (canAddVegetation && ImGui::Button("Vegetation Component"))
+				app.scene.AddComponent(selectedEntity, ECS::VegetationComponent{});
+			if (canAddGrass && ImGui::Button("Grass Component"))
+				app.scene.AddComponent(selectedEntity, ECS::GrassComponent{});
+			if (canAddInstancing && ImGui::Button("Instancing Component"))
+				app.scene.AddComponent(selectedEntity, ECS::InstancingComponent{});
+		}
+	}
+
 	if (ImGui::CollapsingHeader("Defines"))
 	{
 		auto knownDefines = app.resources.shaders.getKnownDefines();
@@ -178,24 +352,6 @@ void SidePanel::draw()
 			app.resources.shaderDefines.setDefine("CHUNK_DEBUG_COLOR", debugVegIndex);
 		}
 		
-		static bool updateGrid = true;
-		if (ImGui::Checkbox("Updating LOD", &updateGrid))
-		{
-			app.renderWorld.water.enableLodUpdating(updateGrid);
-			app.renderWorld.terrain.updateLod = updateGrid;
-		}
-
-		static bool updateVegetationCulling = true;
-		if (ImGui::Checkbox("Vegetation culling", &updateVegetationCulling))
-		{
-			app.renderWorld.vegetation.enableUpdating(updateVegetationCulling);
-			app.renderWorld.grass.enableUpdating(updateVegetationCulling);
-		}
-
-		static bool updateWater = true;
-		if (ImGui::Checkbox("Update water", &updateWater))
-			app.renderWorld.water.enableWaterUpdating(updateWater);
-
 		bool waterPaintActive = viewportPanel.getActiveTool() == waterPaintTool;
 		if (ImGui::Checkbox("Water paint mode", &waterPaintActive))
 		{

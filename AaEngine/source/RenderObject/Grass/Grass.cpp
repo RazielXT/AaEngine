@@ -98,13 +98,13 @@ void Grass::createSharedCommandBuffer(RenderSystem& renderSystem, ResourceUpload
 	}
 
 	CreateStaticBuffer(renderSystem.core.device, batch, defaultCommands.data(), ViewCount, sizeof(D3D12_DRAW_INDEXED_ARGUMENTS),
-		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &sharedCommandBuffer, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+		D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, &sharedCommandBuffer, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
 	sharedCommandBuffer->SetName(L"GrassSharedCommands");
 }
 
-void Grass::createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch)
+void Grass::createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, const ProgressiveTerrain& terrain)
 {
-	auto& terrainParams = renderWorld.terrain.params;
+	auto& terrainParams = terrain.params;
 	float chunkSize = terrainParams.tileSize / ChunksPerTerrainTile;
 	int half = (int)GrassGridSize / 2;
 
@@ -180,6 +180,15 @@ void Grass::clear()
 		}
 
 	currentInfo = 0;
+	entity = nullptr;
+}
+
+void Grass::detach(RenderWorld& renderWorld)
+{
+	if (!entity)
+		return;
+
+	renderWorld.removeEntity(entity);
 	entity = nullptr;
 }
 
@@ -343,7 +352,7 @@ void Grass::updateCulling(ID3D12GraphicsCommandList* commandList, const Camera& 
 
 	// Clear this view's single draw command (only InstanceCount is reset; it doubles as the append
 	// counter the culling shader increments).
-	CD3DX12_RESOURCE_BARRIER cmdToUav = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+	CD3DX12_RESOURCE_BARRIER cmdToUav = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	commandList->ResourceBarrier(1, &cmdToUav);
 
 	indirectDrawClearCS.dispatch(commandList, 1, commandsAddr);
@@ -360,7 +369,7 @@ void Grass::updateCulling(ID3D12GraphicsCommandList* commandList, const Camera& 
 	CD3DX12_RESOURCE_BARRIER transformToSrv = CD3DX12_RESOURCE_BARRIER::Transition(transformationBuffer[viewIndex].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 	commandList->ResourceBarrier(1, &transformToSrv);
 
-	CD3DX12_RESOURCE_BARRIER cmdToSrv = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+	CD3DX12_RESOURCE_BARRIER cmdToSrv = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
 	commandList->ResourceBarrier(1, &cmdToSrv);
 }
 

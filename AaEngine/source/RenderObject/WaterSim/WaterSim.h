@@ -24,6 +24,7 @@ public:
 
 	void initializeGpuResources(RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch);
 	void initializeTarget(const GpuTexture2D& texture, RenderWorld& w, Vector2 size, Vector3 center);
+	void detach(RenderWorld& renderWorld);
 
 	void update(RenderSystem& renderSystem, ID3D12GraphicsCommandList* commandList, float dt, UINT frameIdx, Vector3 cameraPos);
 	void updateCompute(RenderSystem& renderSystem, ID3D12GraphicsCommandList* commandList, float dt, UINT frameIdx);
@@ -34,6 +35,7 @@ public:
 
 	void prepareForRendering(ID3D12GraphicsCommandList* commandList);
 	void prepareAfterRendering(ID3D12GraphicsCommandList* commandList);
+	RenderEntity* getRenderEntity() const { return entity; }
 
 	struct WaterAdjustment
 	{

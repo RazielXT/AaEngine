@@ -89,6 +89,9 @@
     <ClCompile Include="source\ApplicationCore.cpp" />
     <ClCompile Include="source\InputHandler.cpp" />
     <ClCompile Include="source\Managers\EntityRenderManager.cpp" />
+    <ClCompile Include="source\Managers\PhysicsSystem.cpp" />
+    <ClCompile Include="source\Managers\RenderFacilitySystems.cpp" />
+    <ClCompile Include="source\Managers\WaterSystem.cpp" />
     <ClCompile Include="source\Objects\PlayerBody.cpp" />
     <ClCompile Include="source\Objects\SplineConstruction.cpp" />
     <ClCompile Include="source\Objects\Vehicle\ArcadeMotorcycle.cpp" />
@@ -112,6 +115,9 @@
     <ClInclude Include="source\ApplicationCore.h" />
     <ClInclude Include="source\InputHandler.h" />
     <ClInclude Include="source\Managers\EntityRenderManager.h" />
+    <ClInclude Include="source\Managers\PhysicsSystem.h" />
+    <ClInclude Include="source\Managers\RenderFacilitySystems.h" />
+    <ClInclude Include="source\Managers\WaterSystem.h" />
     <ClInclude Include="source\Objects\MovableBody.h" />
     <ClInclude Include="source\Objects\PlayerBody.h" />
     <ClInclude Include="source\Objects\SplineConstruction.h" />

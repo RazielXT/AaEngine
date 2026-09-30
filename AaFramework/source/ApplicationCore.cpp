@@ -15,8 +15,15 @@
 #include <filesystem>
 
 ApplicationCore::ApplicationCore(TargetViewport& viewport)
-	: renderSystem(viewport), resources(renderSystem), renderWorld(resources), entityRenderManager(scene, renderWorld)
+	: renderSystem(viewport), resources(renderSystem), renderWorld(resources), entityRenderManager(scene, renderWorld),
+	physicsSystem(scene, physicsMgr),
+	terrainSystem(scene, entityRenderManager, renderWorld, renderServices, terrain),
+	vegetationSystem(scene, entityRenderManager, renderWorld, renderServices, vegetation),
+	grassSystem(scene, entityRenderManager, renderWorld, renderServices, grass),
+	instancingSystem(scene, entityRenderManager, renderWorld, renderServices, instancing),
+	waterSystem(scene, entityRenderManager, renderWorld, renderServices, water)
 {
+	renderWorld.provideObjects(ObjectType::Instanced, instancing);
 	viewport.listeners.push_back(this);
 	Vector3(-1, -1, -1).Normalize(lights.directionalLight.direction);
 }
@@ -26,6 +33,7 @@ ApplicationCore::~ApplicationCore()
 	renderSystem.core.WaitForAllFrames();
 	scene.Clear();
 	renderWorld.update();
+	renderWorld.removeObjects(ObjectType::Instanced, instancing);
 
 	delete compositor;
 	delete shadowMap;
@@ -51,12 +59,14 @@ void ApplicationCore::initialize(const TargetWindow& window, const InitParams& a
 		batch.Begin();
 
 		sky.initializeSkyParameters(params.sky, renderSystem.core.device, resources, batch);
+		vegetation.initialize(renderSystem, resources, batch);
+		grass.initialize(renderSystem, resources, batch);
 
 		auto uploadResourcesFinished = batch.End(renderSystem.core.commandQueue);
 		uploadResourcesFinished.wait();
 	}
 
-	compositor = new FrameCompositor(appParams.compositor, { params, renderSystem, resources }, renderWorld, *shadowMap);
+	compositor = new FrameCompositor(appParams.compositor, { params, renderSystem, resources, renderServices }, renderWorld, *shadowMap);
 	compositor->setColorSpace(colorSpace);
 	compositor->registerTask("RenderPhysics", [this](RenderProvider& provider, RenderWorld& renderWorld)
 	{
@@ -64,7 +74,7 @@ void ApplicationCore::initialize(const TargetWindow& window, const InitParams& a
 	});
 	compositor->reloadPasses();
 
-	renderWorld.initialize(renderSystem);
+	instancing.initialize(renderSystem, resources);
 
 	physicsMgr.init();
 	terrainPhysics.init(renderSystem.core.device);
@@ -112,10 +122,11 @@ void ApplicationCore::renderFrame(Camera& camera)
 	params.frameIndex = renderSystem.core.frameIndex;
 	params.frameCounter++;
 
-	terrainPhysics.consumeReadbacks(camera.getPosition(), renderWorld.terrain.params, physicsMgr);
-	waterInteraction.update(timeSinceLastFrame, physicsMgr, renderWorld.water);
+	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
+	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
 
 	renderWorld.update();
+	instancing.update();
 	camera.updateMatrix();
 	shadowMap->update(renderSystem.core.frameIndex, camera);
 
@@ -148,6 +159,9 @@ void ApplicationCore::loadScene()
 	scene.Clear();
 	renderWorld.update();
 	renderWorld.clear();
+	instancing.clear();
+	vegetation.clear();
+	grass.clear();
 	terrainPhysics.clear(physicsMgr);
 	physicsMgr.init();
 	terrainPhysics.init(renderSystem.core.device);
@@ -173,8 +187,8 @@ void ApplicationCore::loadScene()
 		VoxelizeSceneTask::Get().clear(commands.commandList);
 
  		marker.move("loadSceneTerrain", commands.color);
-		renderWorld.water.initializeGpuResources(renderSystem, resources, batch);
-		renderWorld.terrain.initialize(renderSystem, resources, batch, renderWorld);
+		water.initializeGpuResources(renderSystem, resources, batch);
+		terrain.initialize(renderSystem, resources, batch, renderWorld);
 
 		auto sphereModel = resources.models.getCoreModel("sphere.mesh");
 		auto sphereMaterial = resources.materials.getMaterial("ConcreteSphereInstanced", batch);
@@ -182,7 +196,7 @@ void ApplicationCore::loadScene()
 		sphereGroup.material = sphereMaterial;
 		sphereGroup.model = sphereModel;
 		sphereGroup.sectorCount = { 8, 8 };
-		sphereGroup.sectorWorldSize = renderWorld.terrain.params.tileSize / 4;
+		sphereGroup.sectorWorldSize = terrain.params.tileSize / 4;
 		sphereGroup.maxInstancesPerSector = 256;
 		sphereGroup.instanceBounds = sphereModel->bbox;
 
@@ -197,14 +211,21 @@ void ApplicationCore::loadScene()
 		sphereGroup.instanceBounds.Extents.y *= spherePlacement.maxScale;
 		sphereGroup.instanceBounds.Extents.z *= spherePlacement.maxScale;
 		sphereGroup.placement = CreateSlopePlacementShader(spherePlacement);
-		renderWorld.instancing.buildHeightmap(renderWorld, sphereGroup);
+		instancing.buildHeightmap(renderWorld, sphereGroup, terrain);
 
-		renderWorld.vegetation.createChunks(renderWorld, renderSystem, resources, batch);
-		renderWorld.grass.createChunks(renderWorld, renderSystem, resources, batch);
-		renderWorld.water.initializeTarget(renderWorld.terrain.getHeightmap({ 0,0 }), renderWorld, { renderWorld.terrain.params.tileSize, renderWorld.terrain.params.tileSize }, renderWorld.terrain.getHeightmapPosition({ 0,0 }));
+		vegetation.createChunks(renderWorld, renderSystem, resources, batch, terrain);
+		grass.createChunks(renderWorld, renderSystem, resources, batch, terrain);
+		water.initializeTarget(terrain.getHeightmap({ 0,0 }), renderWorld, { terrain.params.tileSize, terrain.params.tileSize }, terrain.getHeightmapPosition({ 0,0 }));
+
+		ECS::Entity environment = entityRenderManager.create("Environment", {});
+		terrainSystem.attach("Terrain", environment);
+		vegetationSystem.attach("Vegetation", environment);
+		grassSystem.attach("Grass", environment);
+		instancingSystem.attach("Instancing", environment);
+		waterSystem.attach("Water", environment);
 		initializeSplineConstructionPreview(batch);
 	}
-	renderWorld.terrain.postUpdateCallback = [this](ID3D12GraphicsCommandList* commandList, ProgressiveTerrain& terrain)
+	terrain.postUpdateCallback = [this](ID3D12GraphicsCommandList* commandList, ProgressiveTerrain& terrain)
 	{
 		terrainPhysics.requestReadbacks(commandList, terrain);
 	};

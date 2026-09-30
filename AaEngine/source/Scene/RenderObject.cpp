@@ -374,3 +374,9 @@ void RenderObject::setFlag(RenderObjectFlag::Value v)
 	flags |= v;
 	source.objectsData.flags[id] = flags;
 }
+
+void RenderObject::clearFlag(RenderObjectFlag::Value v)
+{
+	flags &= ~v;
+	source.objectsData.flags[id] = flags;
+}

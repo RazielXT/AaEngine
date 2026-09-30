@@ -312,6 +312,15 @@ void WaterSim::clear()
 {
 }
 
+void WaterSim::detach(RenderWorld& renderWorld)
+{
+	if (!entity)
+		return;
+
+	renderWorld.removeEntity(entity);
+	entity = nullptr;
+}
+
 void WaterSim::enableLodUpdating(bool enable)
 {
 	updateLod = enable;

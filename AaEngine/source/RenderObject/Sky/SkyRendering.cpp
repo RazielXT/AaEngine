@@ -1,4 +1,5 @@
 #include "RenderObject/Sky/SkyRendering.h"
+#include "Resources/GraphicsResources.h"
 #include "Scene/RenderWorld.h"
 #include "Resources/Material/MaterialResources.h"
 

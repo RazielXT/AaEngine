@@ -152,7 +152,6 @@ void ProgressiveTerrain::initialize(RenderSystem& renderSystem, GraphicsResource
 	heightmapToNormalCS.init(*renderSystem.core.device, *csShader);
 
 	generateNormalMipsCS.init(*renderSystem.core.device, "generateXYMips4xCS", resources.shaders);
-
 	csShader = resources.shaders.getShader("generateHeightmapCS", ShaderType::Compute, ShaderRef{ "terrain/terrainGridHeightmapCS.hlsl", "CSMain", "cs_6_6" });
 	generateHeightmapCS.init(*renderSystem.core.device, *csShader);
 
@@ -160,6 +159,15 @@ void ProgressiveTerrain::initialize(RenderSystem& renderSystem, GraphicsResource
 	heightmapMinMaxCS.init(*renderSystem.core.device, *csShader);
 	csShader = resources.shaders.getShader("heightmapMinMaxCS2", ShaderType::Compute, ShaderRef{ "terrain/terrainHeightmapMinMaxCS.hlsl", "CSMain", "cs_6_6", {{ "GRID_NO_PADDING", "1" }} });
 	heightmapMinMaxCS2.init(*renderSystem.core.device, *csShader);
+}
+
+void ProgressiveTerrain::detach(RenderWorld& renderWorld)
+{
+	if (!entity)
+		return;
+
+	renderWorld.removeEntity(entity);
+	entity = nullptr;
 }
 
 void ProgressiveTerrain::regenerateChunk(ID3D12GraphicsCommandList* commandList, int x, int y)

@@ -36,6 +36,7 @@ namespace RenderObjectFlag
 		NoCascade3 = 1 << 3,
 		OnlyFirstCascade = NoCascade2 | NoCascade3,
 		NoVoxelization = 1 << 4,
+		Disabled = 1 << 5,
 	};
 }
 
@@ -141,6 +142,7 @@ public:
 	RenderObjectFlags getFlags() const;
 	bool hasFlag(RenderObjectFlag::Value) const;
 	void setFlag(RenderObjectFlag::Value);
+	void clearFlag(RenderObjectFlag::Value);
 
 private:
 

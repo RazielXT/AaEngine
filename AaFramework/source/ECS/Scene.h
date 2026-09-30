@@ -57,6 +57,7 @@ namespace ECS
 			entitySlots[entity.index].denseIndex = static_cast<uint32_t>(entities.size());
 			entities.push_back(entity);
 			version++;
+			structureVersion++;
 
 			return entity;
 		}
@@ -87,6 +88,7 @@ namespace ECS
 
 			freeList.push_back(entity.index);
 			version++;
+			structureVersion++;
 		}
 
 		bool IsAlive(Entity entity) const
@@ -115,6 +117,11 @@ namespace ECS
 		uint64_t Version() const
 		{
 			return version;
+		}
+
+		uint64_t StructureVersion() const
+		{
+			return structureVersion;
 		}
 
 		void Clear()
@@ -150,9 +157,12 @@ namespace ECS
 			assert(IsAlive(entity));
 			auto& storage = GetStorage<T>();
 			auto& bus = Events<T>();
+			const bool hasComponent = storage.Has(entity);
 
 			T& component = storage.Add(entity, value, bus);
 			version++;
+			if (!hasComponent)
+				structureVersion++;
 			return component;
 		}
 
@@ -162,9 +172,12 @@ namespace ECS
 			assert(IsAlive(entity));
 			auto& storage = GetStorage<T>();
 			auto& bus = Events<T>();
+			const bool hasComponent = storage.Has(entity);
 
 			T& component = storage.Emplace(entity, bus, std::forward<Args>(args)...);
 			version++;
+			if (!hasComponent)
+				structureVersion++;
 			return component;
 		}
 
@@ -182,6 +195,7 @@ namespace ECS
 
 			storage.Remove(entity, bus);
 			version++;
+			structureVersion++;
 		}
 
 		template<typename T>
@@ -280,5 +294,6 @@ namespace ECS
 		std::unordered_map<std::type_index, std::unique_ptr<IBusHolder>> buses;
 		std::vector<std::type_index> storageOrder;
 		uint64_t version = 0;
+		uint64_t structureVersion = 0;
 	};
 }

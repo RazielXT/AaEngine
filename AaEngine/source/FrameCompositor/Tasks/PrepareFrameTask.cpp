@@ -2,6 +2,10 @@
 #include "Scene/RenderWorld.h"
 #include "Scene/Camera.h"
 #include "RenderCore/ShadowMaps.h"
+#include "RenderObject/Grass/Grass.h"
+#include "RenderObject/Terrain/ProgressiveTerrain.h"
+#include "RenderObject/Vegetation/Vegetation.h"
+#include "Scene/EntityInstancing.h"
 
 PrepareFrameTask::PrepareFrameTask(RenderProvider provider, RenderWorld& w, ShadowMaps& shadows) : shadowMaps(shadows), CompositorTask(provider, w)
 {
@@ -13,24 +17,35 @@ PrepareFrameTask::~PrepareFrameTask()
 
 void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, CompositorPass& pass)
 {
+	auto* terrain = provider.services.get<ProgressiveTerrain>();
+	auto* grass = provider.services.get<Grass>();
+	auto* vegetation = provider.services.get<Vegetation>();
+	auto* instancing = provider.services.get<InstancingManager>();
+
 	if (pass.info.entry == "PostCompute")
 	{
-		UINT viewIndex = 0;
-		renderWorld.grass.updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, renderWorld.terrain, viewIndex++);
+		if (!terrain)
+			return;
 
-		for (UINT i = 0; i < 2; i++)
+		UINT viewIndex = 0;
+		if (grass)
+			grass->updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, *terrain, viewIndex++);
+
+		for (UINT i = 0; grass && i < 2; i++)
 		{
 			auto& cascade = shadowMaps.cascades[i];
 			if (cascade.update)
-				renderWorld.grass.updateCulling(cmd.commandList, cascade.camera, *ctx.camera, renderWorld.terrain, viewIndex++);
+				grass->updateCulling(cmd.commandList, cascade.camera, *ctx.camera, *terrain, viewIndex++);
 		}
-		renderWorld.vegetation.updateCulling(cmd.commandList, *ctx.camera, renderWorld.terrain);
+		if (vegetation)
+			vegetation->updateCulling(cmd.commandList, *ctx.camera, *terrain);
 		return;
 	}
 
 	if (pass.info.entry == "Finish")
 	{
-		renderWorld.terrain.updateFinish();
+		if (terrain)
+			terrain->updateFinish();
 		return;
 	}
 
@@ -41,10 +56,16 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 	if (fsr.enabled())
 		ctx.camera->setPixelOffset(fsr.getJitter(), fsr.getRenderSize());
 
-	renderWorld.terrain.update(cmd.commandList, *ctx.camera, shadowMaps, provider.params.frameIndex);
-	renderWorld.instancing.updateHeightmap(cmd.commandList, ctx.camera->getPosition(), renderWorld.terrain);
-	renderWorld.vegetation.update(cmd.commandList, ctx.camera->getPosition(), renderWorld.terrain);
-	renderWorld.grass.update(cmd.commandList, *ctx.camera, renderWorld.terrain);
+	if (terrain)
+	{
+		terrain->update(cmd.commandList, *ctx.camera, shadowMaps, provider.params.frameIndex);
+		if (instancing)
+			instancing->updateHeightmap(cmd.commandList, ctx.camera->getPosition(), *terrain);
+		if (vegetation)
+			vegetation->update(cmd.commandList, ctx.camera->getPosition(), *terrain);
+		if (grass)
+			grass->update(cmd.commandList, *ctx.camera, *terrain);
+	}
 
 	prepareMotionVectors(ctx);
 }

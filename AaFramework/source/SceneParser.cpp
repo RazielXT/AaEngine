@@ -21,6 +21,7 @@ static std::string sceneName;
 struct SceneNode
 {
 	ObjectTransformation transformation;
+	ECS::Entity entity;
 };
 
 bool getBool(std::string_view value)
@@ -197,54 +198,56 @@ void loadExtensions(const xml_node& element, RenderEntity* ent, SceneNode* node)
 	}
 }
 
-void loadEntityUserData(const xml_node& element, RenderEntity* ent, SceneNode* node)
+void loadEntityUserData(const xml_node& element, RenderEntity* ent, ECS::Entity entity)
 {
+	if (!ent || !ctx->scene.IsAlive(entity))
+		return;
+
 	pugi::xml_document subdoc;
 	if (subdoc.load_string(element.text().get()))
 	{
 		if (auto physicalElement = subdoc.child("PhysicalBody"))
 		{
 			if (auto extensionElement = physicalElement.child("Extension"))
-				loadExtensions(extensionElement, ent, node);
+				loadExtensions(extensionElement, ent, nullptr);
 
 			std::string_view type = physicalElement.child("BodyType").child_value();
 			auto mass = physicalElement.child("Mass").text().as_float();
+			ECS::RigidBodyComponent rigidBody;
+			rigidBody.motionType = mass > 0 ? ECS::PhysicsMotionType::Dynamic : ECS::PhysicsMotionType::Static;
+			rigidBody.mass = mass;
+			ECS::ColliderComponent collider;
 
 			if (type == "box")
 			{
 				auto bbox = ent->getBoundingBox();
-				BodyParams bodyParams;
-				bodyParams.mass = mass;
-
-				auto id = ctx->physicsMgr.createBox(bbox.Extents, node->transformation, bbox.Center, bodyParams);
-				if (mass > 0)
-					ctx->physicsMgr.dynamicBodies.push_back({ ent, id });
+				collider.type = ECS::ColliderType::Box;
+				collider.extents = bbox.Extents;
+				collider.offset = bbox.Center;
 			}
 			else if (type == "sphere")
 			{
-				auto radius = ent->getBoundingBox().Extents.x;
-				BodyParams bodyParams;
-				bodyParams.mass = mass;
-
-				auto id = ctx->physicsMgr.createSphere(radius, node->transformation.position, bodyParams);
-				if (mass > 0)
-					ctx->physicsMgr.dynamicBodies.push_back({ ent, id });
+				collider.type = ECS::ColliderType::Sphere;
+				collider.radius = ent->getBoundingBox().Extents.x;
+				collider.offset = ent->getBoundingBox().Center;
 			}
 			else if (type == "conv")
 			{
-				auto model = ent->geometry.getModel();
-				BodyParams bodyParams;
-				bodyParams.mass = mass;
-
-				auto id = ctx->physicsMgr.createConvexBody(model->positions, node->transformation, bodyParams);
-				if (mass > 0)
-					ctx->physicsMgr.dynamicBodies.push_back({ ent, id });
+				collider.type = ECS::ColliderType::Convex;
+				collider.model = ent->geometry.getModel();
 			}
 			else if (type == "tree")
 			{
-				auto model = ent->geometry.getModel();
-				ctx->physicsMgr.createMeshBody(model->positions, model->indices, node->transformation);
+				collider.type = ECS::ColliderType::Mesh;
+				collider.model = ent->geometry.getModel();
+				rigidBody.motionType = ECS::PhysicsMotionType::Static;
+				rigidBody.mass = 0.0f;
 			}
+			else
+				return;
+
+			ctx->scene.AddComponent(entity, collider);
+			ctx->scene.AddComponent(entity, rigidBody);
 		}
 	}
 }
@@ -260,6 +263,7 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 
 	Logger::log("Loading entity " + name + " with mesh file " + mesh);
 	RenderEntity* ent{};
+	ECS::Entity entity{};
 
 	for (const auto& element : entityElement.child("subentities").children())
 	{
@@ -291,7 +295,7 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 		renderComponent.material = material;
 		renderComponent.properties = props;
 
-		auto entity = ctx->entityRenderManager.create(name, node->transformation, renderComponent);
+		entity = ctx->entityRenderManager.create(name, node->transformation, renderComponent, node->entity);
 		ent = ctx->entityRenderManager.getRenderEntity(entity);
 		//ent->setVisible(visible);
 
@@ -300,7 +304,7 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 
 	if (const auto& element = entityElement.child("userData"))
 	{
-		loadEntityUserData(element, ent, node);
+		loadEntityUserData(element, ent, entity);
 	}
 }
 
@@ -319,6 +323,8 @@ void loadNode(const xml_node& nodeElement, SceneNode* parentNode = nullptr)
 
 	auto name = nodeElement.attribute("name").value();
 	bool visible = nodeElement.attribute("visibility").value() != std::string("hidden");
+	node.entity = ctx->entityRenderManager.create(name, node.transformation,
+		parentNode ? parentNode->entity : ECS::Entity{});
 
 	for (const auto& element : nodeElement.children())
 	{

@@ -39,6 +39,16 @@ void Vegetation::clear()
 		{
 			tiles[x][y] = {};
 		}
+	entity = nullptr;
+}
+
+void Vegetation::detach(RenderWorld& renderWorld)
+{
+	if (!entity)
+		return;
+
+	renderWorld.removeEntity(entity);
+	entity = nullptr;
 }
 
 const UINT groups = 4;
@@ -81,10 +91,10 @@ void Vegetation::createSharedBuffers(GraphicsResources& resources)
 	}
 }
 
-void Vegetation::createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch)
+void Vegetation::createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, const ProgressiveTerrain& terrain)
 {
 	vegMaterial = resources.materials.getMaterial("VegetationBillboard", batch);
-	auto& terrainParams = renderWorld.terrain.params;
+	auto& terrainParams = terrain.params;
 	float chunkSize = terrainParams.tileSize / ChunksPerTerrainTile;
 	int half = (int)VegGridSize / 2;
 
@@ -270,7 +280,7 @@ void Vegetation::updateCulling(ID3D12GraphicsCommandList* commandList, const Cam
 	D3D12_GPU_VIRTUAL_ADDRESS commandsAddr = sharedCommandBuffer->GetGPUVirtualAddress() + viewIndex * sizeof(D3D12_DRAW_INDEXED_ARGUMENTS);
 
 	// Clear this view's InstanceCount before appending.
-	CD3DX12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+	CD3DX12_RESOURCE_BARRIER barrier = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	commandList->ResourceBarrier(1, &barrier);
 
 	indirectDrawClearCS.dispatch(commandList, ViewCount, sharedCommandBuffer.Get());
@@ -287,7 +297,7 @@ void Vegetation::updateCulling(ID3D12GraphicsCommandList* commandList, const Cam
 	barrier = CD3DX12_RESOURCE_BARRIER::Transition(redirectBuffer[viewIndex].Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 	commandList->ResourceBarrier(1, &barrier);
 
-	barrier = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+	barrier = CD3DX12_RESOURCE_BARRIER::Transition(sharedCommandBuffer.Get(), D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT);
 	commandList->ResourceBarrier(1, &barrier);
 }
 
@@ -329,7 +339,7 @@ void Vegetation::initializeImpostors(RenderSystem& renderSystem, ResourceUploadB
 		cmd.StartInstanceLocation = 0;
 	}
 	CreateStaticBuffer(renderSystem.core.device, batch, defaultCommands.data(), ViewCount, sizeof(D3D12_DRAW_INDEXED_ARGUMENTS),
-		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &sharedCommandBuffer, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
+		D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, &sharedCommandBuffer, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS);
 	sharedCommandBuffer->SetName(L"VegetationSharedCommands");
 }
 

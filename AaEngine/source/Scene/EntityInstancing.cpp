@@ -1,5 +1,6 @@
 #include "Scene/EntityInstancing.h"
 #include "Scene/RenderWorld.h"
+#include "Resources/GraphicsResources.h"
 #include "Resources/Material/Material.h"
 #include "RenderObject/Terrain/ProgressiveTerrain.h"
 
@@ -25,10 +26,61 @@ void InstancingManager::clear()
 	updates.clear();
 }
 
+void InstancingManager::detach(RenderWorld& renderWorld)
+{
+	for (auto& [id, group] : groups)
+		for (auto& sector : group->sectors)
+			if (sector.entity)
+				renderWorld.removeEntity(sector.entity);
+
+	clear();
+}
+
+std::vector<RenderEntity*> InstancingManager::getRenderEntities() const
+{
+	std::vector<RenderEntity*> entities;
+	for (const auto& [id, group] : groups)
+		for (const auto& sector : group->sectors)
+			if (sector.entity)
+				entities.push_back(sector.entity);
+	return entities;
+}
+
 InstanceGroup* InstancingManager::getGroup(UINT id) const
 {
 	auto it = groups.find(id);
 	return it == groups.end() ? nullptr : it->second.get();
+}
+
+RenderEntity* InstancingManager::getEntity(ObjectId id) const
+{
+	auto* group = getGroup(id.getGroupId());
+	return group && id.getLocalIdx() < group->entities.size()
+		? group->getEntity(id.getLocalIdx())
+		: nullptr;
+}
+
+ObjectTransformation InstancingManager::getTransformation(ObjectId id) const
+{
+	auto* group = getGroup(id.getGroupId());
+	return group && id.getLocalIdx() < group->entities.size()
+		? group->entities[id.getLocalIdx()].transformation
+		: ObjectTransformation{};
+}
+
+void InstancingManager::setTransformation(ObjectId id, const ObjectTransformation& transformation)
+{
+	auto* group = getGroup(id.getGroupId());
+	if (!group || id.getLocalIdx() >= group->entities.size())
+		return;
+
+	group->entities[id.getLocalIdx()].transformation = transformation;
+	updateEntity(id, transformation);
+}
+
+Vector3 InstancingManager::getCenterPosition(ObjectId id) const
+{
+	return getTransformation(id).position;
 }
 
 void InstancingManager::updateEntity(ObjectId id, const ObjectTransformation& transform)
@@ -60,14 +112,14 @@ InstanceGroup* InstancingManager::build(RenderWorld& renderWorld, const Instance
 	return it.get();
 }
 
-InstanceGroup* InstancingManager::buildHeightmap(RenderWorld& renderWorld, const HeightmapInstanceGroupDescription& description)
+InstanceGroup* InstancingManager::buildHeightmap(RenderWorld& renderWorld, const HeightmapInstanceGroupDescription& description, const ProgressiveTerrain& terrain)
 {
 	if (!renderSystem || !resources || !description.material || !description.model ||
 		!description.sectorWorldSize || !description.maxInstancesPerSector ||
 		!description.sectorCount.x || !description.sectorCount.y || description.placement.constants.empty())
 		return nullptr;
 
-	float sectorsPerTile = renderWorld.terrain.params.tileSize / description.sectorWorldSize;
+	float sectorsPerTile = terrain.params.tileSize / description.sectorWorldSize;
 	UINT roundedSectorsPerTile = (UINT)std::round(sectorsPerTile);
 	if (std::abs(sectorsPerTile - roundedSectorsPerTile) > 0.001f ||
 		!roundedSectorsPerTile || (roundedSectorsPerTile & (roundedSectorsPerTile - 1)))
@@ -75,12 +127,15 @@ InstanceGroup* InstancingManager::buildHeightmap(RenderWorld& renderWorld, const
 
 	auto& group = groups[groups.size()];
 	group = std::make_unique<InstanceGroup>();
-	group->createHeightmap(renderWorld, *renderSystem, *resources, description, (UINT)groups.size() - 1, drawIndexedCommandSignature);
+	group->createHeightmap(renderWorld, *renderSystem, *resources, description, terrain, (UINT)groups.size() - 1, drawIndexedCommandSignature);
 	return group.get();
 }
 
 void InstancingManager::updateHeightmap(ID3D12GraphicsCommandList* commandList, const Vector3& cameraPosition, const ProgressiveTerrain& terrain)
 {
+	if (!updatingEnabled)
+		return;
+
 	for (auto& [id, group] : groups)
 	{
 		if (group->heightmapPlaced)
@@ -225,6 +280,7 @@ void InstanceGroup::createHeightmap(
 	RenderSystem& renderSystem,
 	GraphicsResources& resources,
 	const HeightmapInstanceGroupDescription& description,
+	const ProgressiveTerrain& terrain,
 	UINT groupIdx,
 	ComPtr<ID3D12CommandSignature> commandSignature)
 {
@@ -291,7 +347,7 @@ void InstanceGroup::createHeightmap(
 	}
 
 	entity = sectors.front().entity;
-	updateHeightmapSectorPositions(Vector3::Zero, renderWorld.terrain);
+	updateHeightmapSectorPositions(Vector3::Zero, terrain);
 }
 
 void InstanceGroup::updateHeightmap(ID3D12GraphicsCommandList* commandList, const Vector3& cameraPosition, const ProgressiveTerrain& terrain)

@@ -1,4 +1,5 @@
 #include "FrameCompositor/Tasks/SceneRenderTask.h"
+#include "RenderObject/WaterSim/WaterSim.h"
 #include "Scene/RenderObject.h"
 #include "Scene/RenderWorld.h"
 #include "Resources/Material/MaterialResources.h"
@@ -320,14 +321,17 @@ void SceneRenderTask::renderTransparentScene(CompositorPass& pass)
 		commandList->ResourceBarrier(2, barriersBack);
 	}
 
-	renderWorld.water.prepareForRendering(commandList);
+	auto* water = provider.services.get<WaterSim>();
+	if (water)
+		water->prepareForRendering(commandList);
 
 	pass.mrt->PrepareAsTarget(commandList, pass.targets, true, TransitionFlags::UseDepth);
 
 	ShaderConstantsProvider constants(provider.params, transparent.visibility, *ctx.camera, *pass.mrt);
 	transparent.queue->renderObjects(constants, commandList);
 
-	renderWorld.water.prepareAfterRendering(commandList);
+	if (water)
+		water->prepareAfterRendering(commandList);
 }
 
 void SceneRenderTask::renderEditor(CompositorPass& pass, CommandsData& cmd)

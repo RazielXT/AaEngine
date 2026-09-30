@@ -36,7 +36,7 @@ namespace
 		}
 		else if (assetPath.ends_with(".scene"))
 		{
-			SceneParser::load(assetPath, { batch, app.renderWorld, app.renderSystem, app.resources, app.physicsMgr, app.entityRenderManager, transform });
+			SceneParser::load(assetPath, { batch, app.renderWorld, app.renderSystem, app.resources, app.scene, app.entityRenderManager, transform });
 		}
 		else if (assetPath.ends_with(".prefab"))
 		{

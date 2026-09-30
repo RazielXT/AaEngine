@@ -110,6 +110,9 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 
 	for (auto& entry : entities)
 	{
+		if (entry.entity->hasFlag(RenderObjectFlag::Disabled))
+			continue;
+
 		if (!entry.entity->isVisible(constants.info.visibility))
 			continue;
 

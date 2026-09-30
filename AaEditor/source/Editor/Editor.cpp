@@ -9,8 +9,9 @@
 #include "Utils/SystemUtils.h"
 
 Editor::Editor(ApplicationCore& a, ImguiPanelViewport& v) : app(a), renderer(a.renderSystem.core), renderPanelViewport(v),
+	selection(a),
 	viewportPanel(a, selection, v, srvDescHeapAlloc, a.renderSystem.core),
-	sceneTreePanel(a.renderWorld, selection),
+	sceneTreePanel(a, selection),
 	terrainShaderGraphPanel(a.resources.shaderDefines),
 	sidePanel(a, selection, state, sceneTreePanel, viewportPanel)
 {

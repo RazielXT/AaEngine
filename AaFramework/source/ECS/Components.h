@@ -4,12 +4,29 @@
 #include "Scene/RenderWorld.h"
 
 #include <string>
+#include <vector>
 
 class MaterialInstance;
 class VertexBufferModel;
 
 namespace ECS
 {
+	enum class PhysicsMotionType
+	{
+		Static,
+		Kinematic,
+		Dynamic
+	};
+
+	enum class ColliderType
+	{
+		Box,
+		Sphere,
+		Cylinder,
+		Convex,
+		Mesh
+	};
+
 	struct NameComponent
 	{
 		std::string name;
@@ -32,9 +49,70 @@ namespace ECS
 		EntityCreateProperties properties;
 	};
 
-	struct EntityRenderInfoComponent
+	struct RigidBodyComponent
+	{
+		PhysicsMotionType motionType = PhysicsMotionType::Static;
+		float mass = 0.0f;
+		float friction = 0.5f;
+		float restitution = 0.3f;
+		float linearDamping = 0.1f;
+		float angularDamping = 0.2f;
+		Vector3 velocity{};
+	};
+
+	struct ColliderComponent
+	{
+		ColliderType type = ColliderType::Box;
+		Vector3 extents{};
+		Vector3 offset{};
+		float radius = 0.5f;
+		float height = 1.0f;
+		VertexBufferModel* model{};
+	};
+
+	struct WaterComponent
+	{
+		bool updateSimulation = true;
+		bool updateLod = true;
+	};
+
+	struct TerrainComponent
+	{
+		bool updateLod = true;
+	};
+
+	struct VegetationComponent
+	{
+		bool updating = true;
+	};
+
+	struct GrassComponent
+	{
+		bool updating = true;
+	};
+
+	struct InstancingComponent
+	{
+		bool updating = true;
+	};
+
+	enum class RenderBindingOwnership
+	{
+		Component,
+		External
+	};
+
+	struct RenderBinding
 	{
 		RenderEntity* entity{};
 		ObjectId objectId;
+		std::string role;
+		RenderBindingOwnership ownership = RenderBindingOwnership::External;
+		bool syncTransform = true;
+	};
+
+	struct EntityRenderInfoComponent
+	{
+		std::vector<RenderBinding> bindings;
 	};
 }

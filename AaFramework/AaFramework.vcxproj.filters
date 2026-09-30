@@ -49,6 +49,15 @@
     <ClCompile Include="source\Managers\EntityRenderManager.cpp">
       <Filter>Source Files\Managers</Filter>
     </ClCompile>
+    <ClCompile Include="source\Managers\WaterSystem.cpp">
+      <Filter>Source Files\Managers</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Managers\RenderFacilitySystems.cpp">
+      <Filter>Source Files\Managers</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Managers\PhysicsSystem.cpp">
+      <Filter>Source Files\Managers</Filter>
+    </ClCompile>
     <ClCompile Include="source\Physics\Render\PhysicsRenderer.cpp">
       <Filter>Source Files\Physics\Render</Filter>
     </ClCompile>
@@ -103,6 +112,15 @@
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="source\Managers\EntityRenderManager.h">
+      <Filter>Source Files\Managers</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Managers\WaterSystem.h">
+      <Filter>Source Files\Managers</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Managers\RenderFacilitySystems.h">
+      <Filter>Source Files\Managers</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Managers\PhysicsSystem.h">
       <Filter>Source Files\Managers</Filter>
     </ClInclude>
     <ClInclude Include="source\Physics\Render\HeightmapDebugMeshOptimizer.h">

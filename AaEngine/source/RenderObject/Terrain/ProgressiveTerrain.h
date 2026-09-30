@@ -25,6 +25,8 @@ public:
 	~ProgressiveTerrain();
 
 	void initialize(RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, RenderWorld& renderWorld);
+	void detach(RenderWorld& renderWorld);
+	RenderEntity* getRenderEntity() const { return entity; }
 
 	void update(ID3D12GraphicsCommandList* commandList, const Camera& cam, const ShadowMaps& shadows, UINT frameIdx);
 	void updateFinish();

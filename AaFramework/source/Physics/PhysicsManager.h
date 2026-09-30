@@ -22,6 +22,7 @@ struct BodyParams
 	float angularDamping = 0.2f;
 	float mass = 0;
 	Vector3 velocity = {};
+	bool kinematic = false;
 };
 
 class PhysicsManager
@@ -37,7 +38,7 @@ public:
 
 	JPH::BodyID createCylinder(float height, float radius, const ObjectTransformation& transformation, Vector3 offset, const BodyParams& params = {});
 
-	JPH::BodyID createSphere(float radius, Vector3 position, const BodyParams& params = {});
+	JPH::BodyID createSphere(float radius, const ObjectTransformation& transformation, Vector3 offset = {}, const BodyParams& params = {});
 
 	JPH::BodyID createConvexBody(const std::vector<Vector3>& points, const ObjectTransformation& transformation, const BodyParams& params = {});
 
@@ -46,13 +47,14 @@ public:
 	JPH::BodyID createHeightField(const float* heights, uint32_t resolution, Vector3 offset, Vector3 scale);
 
 	void removeBody(JPH::BodyID id);
+	void registerDynamicBody(JPH::BodyID id);
+	void unregisterDynamicBody(JPH::BodyID id);
 
-	struct RegisteredEntity
+	struct RegisteredBody
 	{
-		RenderEntity* entity;
 		JPH::BodyID id;
 	};
-	std::vector<RegisteredEntity> dynamicBodies;
+	std::vector<RegisteredBody> dynamicBodies;
 
 	void update(float);
 

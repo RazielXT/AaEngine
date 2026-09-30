@@ -1,13 +1,12 @@
 #pragma once
 
 #include "Resources/Shader/ShaderDataBuffers.h"
-#include "Scene/RenderObject.h"
+#include "Scene/RenderWorld.h"
 #include "Scene/EntityGeometry.h"
 #include "Resources/ResourcesView.h"
 #include "Scene/InstancePlacement.h"
 #include <vector>
 
-class RenderWorld;
 class RenderEntity;
 class MaterialInstance;
 class VertexBufferModel;
@@ -47,7 +46,7 @@ struct InstanceGroup
 	~InstanceGroup();
 
 	void create(RenderWorld&, const InstanceGroupDescription&, UINT groupIdx);
-	void createHeightmap(RenderWorld&, RenderSystem&, GraphicsResources&, const HeightmapInstanceGroupDescription&, UINT groupIdx, ComPtr<ID3D12CommandSignature>);
+	void createHeightmap(RenderWorld&, RenderSystem&, GraphicsResources&, const HeightmapInstanceGroupDescription&, const ProgressiveTerrain&, UINT groupIdx, ComPtr<ID3D12CommandSignature>);
 	void update(UINT idx, ObjectTransformation);
 	void updateHeightmap(ID3D12GraphicsCommandList*, const Vector3& cameraPosition, const ProgressiveTerrain&);
 	void updateBbox();
@@ -87,7 +86,7 @@ private:
 	bool generatedBuffersInitialized{};
 };
 
-class InstancingManager
+class InstancingManager : public SceneObjectProvider
 {
 public:
 
@@ -96,11 +95,18 @@ public:
 	void initialize(RenderSystem&, GraphicsResources&);
 	void update();
 	InstanceGroup* build(RenderWorld& renderWorld, const InstanceGroupDescription&);
-	InstanceGroup* buildHeightmap(RenderWorld&, const HeightmapInstanceGroupDescription&);
+	InstanceGroup* buildHeightmap(RenderWorld&, const HeightmapInstanceGroupDescription&, const ProgressiveTerrain&);
 	void updateHeightmap(ID3D12GraphicsCommandList*, const Vector3& cameraPosition, const ProgressiveTerrain&);
 	void clear();
+	void detach(RenderWorld& renderWorld);
+	void enableUpdating(bool enabled) { updatingEnabled = enabled; }
+	std::vector<RenderEntity*> getRenderEntities() const;
 
 	InstanceGroup* getGroup(UINT) const;
+	RenderEntity* getEntity(ObjectId id) const override;
+	ObjectTransformation getTransformation(ObjectId id) const override;
+	void setTransformation(ObjectId id, const ObjectTransformation& transformation) override;
+	Vector3 getCenterPosition(ObjectId id) const override;
 
 	void updateEntity(ObjectId, const ObjectTransformation&);
 
@@ -118,4 +124,5 @@ private:
 	RenderSystem* renderSystem{};
 	GraphicsResources* resources{};
 	ComPtr<ID3D12CommandSignature> drawIndexedCommandSignature;
+	bool updatingEnabled = true;
 };

@@ -1,7 +1,8 @@
 #pragma once
 
 #include "Scene/RenderWorld.h"
-#include "Physics/PhysicsManager.h"
+#include "Scene/EntityInstancing.h"
+#include "ECS/Scene.h"
 #include <filesystem>
 
 class EntityRenderManager;
@@ -14,7 +15,7 @@ namespace SceneParser
 		RenderWorld& renderWorld;
 		RenderSystem& renderSystem;
 		GraphicsResources& resources;
-		PhysicsManager& physicsMgr;
+		ECS::Scene& scene;
 		EntityRenderManager& entityRenderManager;
 		ObjectTransformation placement = {};
 	};

@@ -68,7 +68,11 @@ void WaterSimInteractionUpdater::update(float dt, PhysicsManager& physics, Water
 		if (!physics.system->GetBodyInterface().IsActive(body.id))
 			continue;
 
-		Vector3 pos = body.entity->getPosition();
+		auto bodyPosition = physics.system->GetBodyInterface().GetPosition(body.id);
+		Vector3 pos{
+			static_cast<float>(bodyPosition.GetX()),
+			static_cast<float>(bodyPosition.GetY()),
+			static_cast<float>(bodyPosition.GetZ()) };
 
 		// Check if body position is within water XZ bounds
 		float relX = pos.x - bounds.center.x;

@@ -274,6 +274,45 @@ void SidePanel::draw()
 			}
 		}
 
+		if (auto* animation = app.scene.GetComponent<ECS::AnimationComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Animation Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				bool changed = false;
+				if (auto* animator = app.animationSystem.getAnimator(selectedEntity))
+				{
+					if (ImGui::BeginCombo("Clip", animation->clip.empty() ? "<none>" : animation->clip.c_str()))
+					{
+						if (ImGui::Selectable("<none>", animation->clip.empty()))
+						{
+							animation->clip.clear();
+							changed = true;
+						}
+						for (const auto& clip : animator->getAsset().clips)
+						{
+							if (ImGui::Selectable(clip.name.c_str(), clip.name == animation->clip))
+							{
+								animation->clip = clip.name;
+								changed = true;
+							}
+						}
+						ImGui::EndCombo();
+					}
+				}
+				else
+					ImGui::TextDisabled("Render model has no skeleton");
+
+				changed |= ImGui::Checkbox("Loop", &animation->loop);
+				changed |= ImGui::DragFloat("Speed", &animation->speed, 0.01f, 0.0f, 10.0f);
+				changed |= ImGui::DragFloat("Cross-fade", &animation->crossFadeDuration, 0.01f, 0.0f, 5.0f);
+				if (changed)
+					app.scene.NotifyComponentChanged<ECS::AnimationComponent>(selectedEntity);
+
+				if (ImGui::Button("Remove Animation Component"))
+					app.scene.RemoveComponent<ECS::AnimationComponent>(selectedEntity);
+			}
+		}
+
 		auto componentExists = [this]<typename T>()
 		{
 			for (ECS::Entity entity : app.scene.Entities())
@@ -288,7 +327,10 @@ void SidePanel::draw()
 		const bool canAddInstancing = !componentExists.operator()<ECS::InstancingComponent>();
 		const bool canAddRigidBody = !app.scene.HasComponent<ECS::RigidBodyComponent>(selectedEntity);
 		const bool canAddCollider = !app.scene.HasComponent<ECS::ColliderComponent>(selectedEntity);
-		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider)
+		const auto* renderComponent = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity);
+		const bool canAddAnimation = !app.scene.HasComponent<ECS::AnimationComponent>(selectedEntity)
+			&& renderComponent && renderComponent->model && renderComponent->model->skinning;
+		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider || canAddAnimation)
 			&& ImGui::CollapsingHeader("Add Component"))
 		{
 			if (canAddRigidBody && ImGui::Button("Rigid Body Component"))
@@ -313,6 +355,13 @@ void SidePanel::draw()
 				app.scene.AddComponent(selectedEntity, ECS::GrassComponent{});
 			if (canAddInstancing && ImGui::Button("Instancing Component"))
 				app.scene.AddComponent(selectedEntity, ECS::InstancingComponent{});
+			if (canAddAnimation && ImGui::Button("Animation Component"))
+			{
+				ECS::AnimationComponent animation;
+				if (const auto& clips = renderComponent->model->skinning->skeleton->clips; !clips.empty())
+					animation.clip = clips.front().name;
+				app.scene.AddComponent(selectedEntity, animation);
+			}
 		}
 	}
 

@@ -90,6 +90,7 @@
     <ClCompile Include="source\InputHandler.cpp" />
     <ClCompile Include="source\Managers\EntityRenderManager.cpp" />
     <ClCompile Include="source\Managers\PhysicsSystem.cpp" />
+    <ClCompile Include="source\Managers\AnimationSystem.cpp" />
     <ClCompile Include="source\Managers\RenderFacilitySystems.cpp" />
     <ClCompile Include="source\Managers\WaterSystem.cpp" />
     <ClCompile Include="source\Objects\PlayerBody.cpp" />
@@ -116,6 +117,7 @@
     <ClInclude Include="source\InputHandler.h" />
     <ClInclude Include="source\Managers\EntityRenderManager.h" />
     <ClInclude Include="source\Managers\PhysicsSystem.h" />
+    <ClInclude Include="source\Managers\AnimationSystem.h" />
     <ClInclude Include="source\Managers\RenderFacilitySystems.h" />
     <ClInclude Include="source\Managers\WaterSystem.h" />
     <ClInclude Include="source\Objects\MovableBody.h" />

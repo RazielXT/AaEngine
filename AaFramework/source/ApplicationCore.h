@@ -18,6 +18,7 @@
 #include "ECS/Scene.h"
 #include "Managers/EntityRenderManager.h"
 #include "Managers/PhysicsSystem.h"
+#include "Managers/AnimationSystem.h"
 #include "Managers/RenderFacilitySystems.h"
 #include "Managers/WaterSystem.h"
 
@@ -71,6 +72,7 @@ public:
 	ECS::Scene scene;
 	EntityRenderManager entityRenderManager;
 	PhysicsSystem physicsSystem;
+	AnimationSystem animationSystem;
 	TerrainSystem terrainSystem;
 	VegetationSystem vegetationSystem;
 	GrassSystem grassSystem;

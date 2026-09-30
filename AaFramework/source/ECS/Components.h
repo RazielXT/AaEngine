@@ -96,6 +96,15 @@ namespace ECS
 		bool updating = true;
 	};
 
+	// Changing the clip cross-fades to it; an empty clip fades out to the bind pose.
+	struct AnimationComponent
+	{
+		std::string clip;
+		bool loop = true;
+		float speed = 1.0f;
+		float crossFadeDuration = 0.25f;
+	};
+
 	enum class RenderBindingOwnership
 	{
 		Component,

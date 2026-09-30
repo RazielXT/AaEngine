@@ -17,6 +17,7 @@
 ApplicationCore::ApplicationCore(TargetViewport& viewport)
 	: renderSystem(viewport), resources(renderSystem), renderWorld(resources), entityRenderManager(scene, renderWorld),
 	physicsSystem(scene, physicsMgr),
+	animationSystem(scene, entityRenderManager, *renderSystem.core.device),
 	terrainSystem(scene, entityRenderManager, renderWorld, renderServices, terrain),
 	vegetationSystem(scene, entityRenderManager, renderWorld, renderServices, vegetation),
 	grassSystem(scene, entityRenderManager, renderWorld, renderServices, grass),
@@ -125,6 +126,7 @@ void ApplicationCore::renderFrame(Camera& camera)
 	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
 	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
 
+	animationSystem.update(timeSinceLastFrame, renderSystem.core.frameIndex);
 	renderWorld.update();
 	instancing.update();
 	camera.updateMatrix();

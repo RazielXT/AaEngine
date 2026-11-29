@@ -8,15 +8,20 @@ SamplerState PointSampler : register(s1);
 Texture2D colorTex : register(t0);
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
-Texture2D<float> ageTex : register(t3);
+Texture2D<float> noiseTex : register(t3);
 
 // Relaxed bilateral parameters compared to accumulation (DepthSigma=0.1, NormalPower=8)
 static const float DepthSigma = 0.05f;
 static const float NormalPower = 2.0f;
 
-// Tap spacing (in half-res texels) for a fresh pixel. History noise falls as 1/sqrt(age+1), so the
-// radius shrinks the same way, keeping the visible noise roughly constant while detail fades in.
-static const float StepScaleAtAge0 = 1.5f;
+// Tap spacing (in half-res texels) is driven by the measured relative noise of the history
+// (deferredVRT_variance): noisy pixels, e.g. dim flat surfaces, get wide blur at any age,
+// clean pixels pass through with full detail.
+// Two H+V iterations of this 9-tap kernel have sigma ~2.7 * step, which reduces white noise
+// by ~1 / (9.7 * step); the step is chosen so the remaining relative noise ~ TargetRelativeNoise.
+static const float TargetRelativeNoise = 0.03f;
+static const float NoiseToStepScale = 1.0f / (9.7f * TargetRelativeNoise);
+static const float MaxStepScale = 1.5f;
 // Below this spacing the kernel is effectively identity and the pixel is passed through.
 static const float MinStepScale = 0.15f;
 
@@ -41,8 +46,8 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float2 dir = float2(1, 0);
 #endif
 
-	float age = ageTex.Load(int3(input.Position.xy, 0));
-	float stepScale = StepScaleAtAge0 * rsqrt(age + 1.0f);
+	float relativeNoise = noiseTex.Load(int3(input.Position.xy, 0));
+	float stepScale = min(relativeNoise * NoiseToStepScale, MaxStepScale);
 	if (stepScale < MinStepScale)
 		return colorTex.Load(int3(input.Position.xy, 0));
 

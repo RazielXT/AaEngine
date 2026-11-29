@@ -53,6 +53,16 @@ material DeferredVRT_AgeUpdate : PostProcess
 	}
 }
 
+material DeferredVRT_Variance : PostProcess
+{
+	pixel_shader
+	{
+		file postprocess/deferredVRT_variance.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+}
+
 material DeferredVRT_FreshBlurH : PostProcess
 {
 	pixel_shader

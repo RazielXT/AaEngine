@@ -1,6 +1,6 @@
 compositor VGI
 {
-	texture vgiLowOutput target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
+	texture vgiLowOutput target_size_div 2 Color:DXGI_FORMAT_R16G16B16A16_FLOAT Moments:DXGI_FORMAT_R32G32_FLOAT
 
 #if VGI_PS
 	texture vgiLowRaw target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
@@ -9,6 +9,8 @@ compositor VGI
 #endif
 
 	texture vgiLowAcc target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
+	texture vgiMomentsAcc target_size_div 2 DXGI_FORMAT_R32G32_FLOAT
+	texture vgiNoise target_size_div 2 DXGI_FORMAT_R16_FLOAT
 	texture vgiLowFinal target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
 	texture vgiAge target_size_div 2 DXGI_FORMAT_R16_FLOAT
 	texture vgiAgePrev target_size_div 2 DXGI_FORMAT_R16_FLOAT
@@ -72,7 +74,7 @@ compositor VGI
 		out vgiAgePrev
 	}
 
-	// History accumulates raw (unblurred) rays as a running mean
+	// History accumulates raw (unblurred) rays as a running mean, plus luminance moments
 	pass DeferredVRT_Accumulation
 	{
 		material DeferredVRT_Accumulation
@@ -84,23 +86,41 @@ compositor VGI
 		in vgiAge
 		in vgiDepthPrev
 		in vgiNormalPrev
+		in vgiMomentsAcc
 		out vgiLowOutput
 	}
 	pass DeferredVRT_AccumulationCopy
 	{
 		material LoadThrough
-		in vgiLowOutput
+		in vgiLowOutput:Color
 		out vgiLowAcc
 	}
+	pass DeferredVRT_MomentsCopy
+	{
+		material LoadThrough
+		in vgiLowOutput:Moments
+		out vgiMomentsAcc
+	}
 
-	// Display-only blur of history; radius shrinks with age (1/sqrt(age+1)) to match remaining noise
+	// Relative noise of the history, drives the display blur radius
+	pass DeferredVRT_Variance
+	{
+		material DeferredVRT_Variance
+		in vgiLowOutput:Moments
+		in vgiAge
+		in sceneTexture:Depth
+		in sceneTexture:Normal
+		out vgiNoise
+	}
+
+	// Display-only blur of history; radius follows the measured noise
 	pass DeferredVRT_FreshBlurH
 	{
 		material DeferredVRT_FreshBlurH
-		in vgiLowOutput
+		in vgiLowOutput:Color
 		in sceneTexture:Depth
 		in sceneTexture:Normal
-		in vgiAge
+		in vgiNoise
 		out vgiLowFinal
 	}
 	pass DeferredVRT_FreshBlurV
@@ -109,7 +129,7 @@ compositor VGI
 		in vgiLowFinal
 		in sceneTexture:Depth
 		in sceneTexture:Normal
-		in vgiAge
+		in vgiNoise
 		out vgiFreshBlur
 	}
 	pass DeferredVRT_FreshBlurH
@@ -118,7 +138,7 @@ compositor VGI
 		in vgiFreshBlur
 		in sceneTexture:Depth
 		in sceneTexture:Normal
-		in vgiAge
+		in vgiNoise
 		out vgiLowFinal
 	}
 	pass DeferredVRT_FreshBlurV
@@ -127,7 +147,7 @@ compositor VGI
 		in vgiLowFinal
 		in sceneTexture:Depth
 		in sceneTexture:Normal
-		in vgiAge
+		in vgiNoise
 		out vgiFreshBlur
 	}
 

@@ -19,16 +19,11 @@ void CSMain(uint3 DTid : SV_DispatchThreadID)
 	float2 globalUnitPos = gridOffsetUv + dispatchUv;
 
 	float2 uv = globalUnitPos;
-	Texture2D NoiseTexture = ResourceDescriptorHeap[TexIdNoise];
-	float height = NoiseTexture.SampleLevel(LinearWrapSampler, uv, 0).r;
-	float height2 = NoiseTexture.SampleLevel(LinearWrapSampler, 0.1 + uv / 8, 0).r;
-	float heightDetail = NoiseTexture.SampleLevel(LinearWrapSampler, 0.2 + uv * 3, 0).r;
-	float heightDetail2 = NoiseTexture.SampleLevel(LinearWrapSampler, 0.1 + uv * 20, 0).r;
-	//float sineWave = (sin(sqrt(uv.x+uv.y) * 5) + 1) * 0.5f;
+	Texture2D<float> TerrainTexture = ResourceDescriptorHeap[TexIdNoise];
+	float height = TerrainTexture.SampleLevel(LinearWrapSampler, uv, 0);
+	float height2 = TerrainTexture.SampleLevel(LinearWrapSampler, (uv + 0.5f) * 0.7f, 0);
 
-	height2 = pow(saturate(height2 * 1.3),2);
+	height = (height + height2) / 1.5f;
 
-	//OutHeightmap[DTid.xy] = lerp(heightDetail2 * smoothstep(0.4,1,heightDetail), height2 * smoothstep(0,0.5,saturate(height)), 0.98f) * 1.65f - 0.5f;
-
-	OutHeightmap[DTid.xy] = height;//lerp(heightDetail2 * smoothstep(0.4,1,heightDetail), height2 * smoothstep(0,0.8,saturate(height)), 0.98f) * 1.0;
+	OutHeightmap[DTid.xy] = height;
 }

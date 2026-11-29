@@ -453,8 +453,8 @@ void SignatureInfo::createResourcesData(ResourcesInfo& resources, GraphicsResour
 					type = ResourcesInfo::AutoParam::TIME;
 				else if (p.Name == "DeltaTime")
 					type = ResourcesInfo::AutoParam::DELTA_TIME;
-				else if (p.Name == "FrameIndex")
-					type = ResourcesInfo::AutoParam::FRAME_INDEX;
+				else if (p.Name == "FrameCounter")
+					type = ResourcesInfo::AutoParam::FRAME_COUNTER;
 				else if (p.Name == "ViewportSizeInverse")
 					type = ResourcesInfo::AutoParam::VIEWPORT_SIZE_INV;
 				else if (p.Name == "ViewportSize")

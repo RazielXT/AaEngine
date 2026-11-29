@@ -4,14 +4,14 @@ cbuffer CB0 : register(b0)
 {
 	float4x4 InvViewProjectionMatrix;
 	float3 CameraPosition;
-	float Time;
+	uint TexIdBlueNoise;
 	uint2 ViewportSize;
 	uint TexIdNormal;
 	uint TexIdDepth;
 	uint RayIndex;
 	uint RayCount;
 	uint OutputQueueIndex;
-	uint Padding0;
+	uint FrameCounter;
 };
 
 RWStructuredBuffer<DeferredVrtRayData> OutputRays : register(u0);
@@ -40,16 +40,14 @@ void main(uint3 DTid : SV_DispatchThreadID)
 	float3 worldTangent = normalize(cross(up, worldNormal));
 	float3 worldBinormal = cross(worldNormal, worldTangent);
 
-	float2 uv = (float2(pixel) + 0.5f) / float2(ViewportSize);
-	float2 xi = Random2DFrom2D(uv + Time % 10 + float2(RayIndex * 0.239, RayIndex * 0.137));
-	float2 xi2 = Random2DFrom2D(uv - Time % 3 + float2(RayIndex * 0.119, RayIndex * 0.437));
-	float2 noiseWeight = float2(xi.x, xi2.y);
+	Texture2D<float> blueNoise = ResourceDescriptorHeap[TexIdBlueNoise];
+	float2 noiseWeight = AnimatedBlueNoise2D(blueNoise, pixel, RayIndex, FrameCounter);
 
 	// Instead of entirely random values, offset each ray into its own quadrant
 	// Assuming RayIndex goes from 0 to 3
 	float2 quadrantOffset = float2(float(RayIndex % 2) * 0.5f, float(RayIndex / 2) * 0.5f);
 
-	// Remap your blue noise weight (0.0 to 1.0) into a tight 0.0 to 0.5 range, 
+	// Remap the blue noise weight (0.0 to 1.0) into a tight 0.0 to 0.5 range,
 	// then slide it into its assigned quadrant
 	float2 stratifiedXi = quadrantOffset + (noiseWeight * 0.5f);
 

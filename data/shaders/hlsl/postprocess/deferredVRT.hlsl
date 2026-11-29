@@ -11,6 +11,7 @@
 float4x4 InvViewProjectionMatrix;
 float3 CameraPosition;
 float Time;
+uint FrameCounter;
 uint2 ViewportSize;
 float ResId;
 
@@ -85,11 +86,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 		float2 xi2 = Random2DFrom2D(pixelSeed - Time % 3 + float2(r * 0.119, r * 0.437));
 		noiseWeight = float2(xi.x, xi2.y);
 	#else
-		float2 blueNoiseUv = input.TexCoord * (ViewportSize / 128.f);
-		float2 uvScramble = saturate(Random2DFrom2D(Time % 2 + float2(r * 0.239, r * 0.137)));
-		float xi = blueNoiseMap.Sample(PointWrapSampler, blueNoiseUv + uvScramble);
-		float xi2 = blueNoiseMap.Sample(PointWrapSampler, blueNoiseUv - uvScramble);
-		noiseWeight = float2(xi, xi2);
+		noiseWeight = AnimatedBlueNoise2D(blueNoiseMap, uint2(input.Position.xy), r, FrameCounter);
 	#endif
 
 		// Instead of entirely random values, offset each ray into its own quadrant

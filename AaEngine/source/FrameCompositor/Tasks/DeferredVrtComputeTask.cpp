@@ -1,6 +1,7 @@
 #include "FrameCompositor/Tasks/DeferredVrtComputeTask.h"
 #include "Resources/Shader/ShaderLibrary.h"
 #include "Scene/Camera.h"
+#include "ResourceUploadBatch.h"
 
 static constexpr UINT CascadesCount = 4;
 static constexpr UINT RayCount = 4;
@@ -20,7 +21,20 @@ void DeferredVrtComputeTask::initialize(CompositorPass& pass)
 	collectRaysCS.init(device, *provider.resources.shaders.getShader("deferredVRT_collectRaysCS", ShaderType::Compute, ShaderRef{ "postprocess/deferredVRT_collectRaysCS.hlsl", "main", "cs_6_6" }));
 
 	createDispatchCommandSignature();
+	loadBlueNoise();
 	initializeResources(pass);
+}
+
+void DeferredVrtComputeTask::loadBlueNoise()
+{
+	auto& renderSystem = provider.renderSystem;
+
+	DirectX::ResourceUploadBatch batch(renderSystem.core.device);
+	batch.Begin();
+	auto blueNoise = provider.resources.textures.loadFile(*renderSystem.core.device, batch, "blueNoise.png");
+	batch.End(renderSystem.core.commandQueue).wait();
+
+	blueNoiseTexId = provider.resources.descriptors.createTextureView(*blueNoise);
 }
 
 void DeferredVrtComputeTask::resize(CompositorPass& pass)
@@ -132,7 +146,8 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	DeferredVrtGenerateRaysCS::DispatchParams generateParams{};
 	generateParams.InvViewProjectionMatrix = invViewProjection;
 	generateParams.CameraPosition = ctx.camera->getPosition();
-	generateParams.Time = provider.params.time;
+	generateParams.TexIdBlueNoise = blueNoiseTexId;
+	generateParams.FrameCounter = provider.params.frameCounter;
 	generateParams.ViewportSize = { output.texture->width, output.texture->height };
 	generateParams.TexIdNormal = normal.texture->view.srvHeapIndex;
 	generateParams.TexIdDepth = depth.texture->view.srvHeapIndex;

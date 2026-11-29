@@ -13,11 +13,13 @@ Texture2D<float4> normalMap : register(t4);
 Texture2D<float> ageTex : register(t5);
 Texture2D<float> depthMapPrev : register(t6);
 Texture2D<float4> normalMapPrev : register(t7);
-Texture2D blurredCurrentRays : register(t8);
 
 static const float DepthSigma = 0.3f;
 static const float NormalPower = 4.0f;
-static const float HistoryAcceptance = 0.1f;
+
+// Running mean over the first frames, then an exponential average with this window
+// (1/50 matches the previous 0.98 steady-state history weight).
+static const float MaxHistoryFrames = 50.0f;
 
 // The GI color is half-res (texel p == top-left full-res texel 2*p, matching the trace and
 // linearDepthDownsample2). Full-res depth/normal guides must sample that same texel 2*p, not the
@@ -72,14 +74,16 @@ float4 BilateralGaussian3x3(Texture2D InputTex, float2 uv, float2 t, float refDe
 	return weightedSum / totalWeight;
 }
 
-struct PSOutput
+float4 PSMain(VS_OUTPUT input) : SV_TARGET
 {
-	float4 raw : SV_Target0;
-	float4 accumulated : SV_Target1;
-};
+	float4 current = currentRays.Load(int3(input.Position.xy, 0));
 
-PSOutput PSMain(VS_OUTPUT input)
-{
+	// Age is 0 when the reprojected history is off-screen or geometrically invalid
+	// (same depth/normal test as here, done in the age pass).
+	float age = ageTex.Load(int3(input.Position.xy, 0));
+	if (age < 0.5f)
+		return current;
+
 	float2 motionPixels = motionVectors.Load(int3(input.Position.xy * 2, 0));
 	float2 motionUV = motionPixels * ViewportSizeInverse * 0.5f;
 
@@ -87,44 +91,17 @@ PSOutput PSMain(VS_OUTPUT input)
 	float refDepth = depthMap.Sample(PointSampler, guideUV).r;
 	float3 refNormal = normalMap.Sample(PointSampler, guideUV).rgb;
 
-	float4 current = currentRays.Load(int3(input.Position.xy, 0));
-	float4 blurredCurrent = blurredCurrentRays.Load(int3(input.Position.xy, 0));
-
 	float2 reprojectedUV = input.TexCoord + motionUV;
 	float bilateralWeight;
 	float4 accumulated = BilateralGaussian3x3(accumulatedRays, reprojectedUV, ViewportSizeInverse, refDepth, refNormal, bilateralWeight);
 
-	PSOutput output;
-	output.raw = blurredCurrent;
-	output.accumulated = blurredCurrent;
-
 	// If the bilateral kernel rejected every tap, the reprojected history is invalid
-	// for this pixel (typical on disocclusion edges when rotating the camera). Use
-	// the freshly blurred current ray result instead of a 0 -> black ghost.
+	// for this pixel (typical on disocclusion edges when rotating the camera).
 	if (bilateralWeight <= 1e-5f)
-		return output;
+		return current;
 
-	float accumulationFactor = 0.98f;
-
-	const float MaxAge = 4.0f;
-	float age = ageTex.Load(int3(input.Position.xy, 0));
-	float freshness = saturate(age / MaxAge);
-	freshness = 1 - pow(1-freshness, 2);
-
-	accumulationFactor *= freshness;
-
-	// Reject only clearly invalid history; keep full weight for valid reprojection.
-	if (any(reprojectedUV < 0) || any(reprojectedUV > 1))
-		return output;
-	float2 reprojGuideUV = reprojectedUV + DepthUvOffsetScale * ViewportSizeInverse;
-	float prevDepth = depthMapPrev.Sample(PointSampler, reprojGuideUV).r;
-	float3 prevNormal = normalMapPrev.Sample(PointSampler, reprojGuideUV).rgb;
-	float depthDiff = abs(refDepth - prevDepth) / max(refDepth, 1e-5f);
-	float historyValidity = exp(-depthDiff / DepthSigma) * pow(saturate(dot(refNormal, prevNormal)), NormalPower);
-	if (historyValidity < HistoryAcceptance)
-		return output;
-
-	output.raw = lerp(current, accumulated, accumulationFactor);
-	output.accumulated = accumulated;
-	return output;
+	// Unbiased running mean: history holds 'age' frames, current frame gets weight 1/(age+1).
+	// Raw (unblurred) samples go into history; spatial filtering is applied only for display.
+	float alpha = max(1.0f / (age + 1.0f), 1.0f / MaxHistoryFrames);
+	return lerp(accumulated, current, alpha);
 }

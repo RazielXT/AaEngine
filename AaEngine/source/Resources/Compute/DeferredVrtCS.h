@@ -10,14 +10,14 @@ public:
 	{
 		Matrix InvViewProjectionMatrix;
 		Vector3 CameraPosition;
-		float Time;
+		UINT TexIdBlueNoise;
 		XMUINT2 ViewportSize;
 		UINT TexIdNormal;
 		UINT TexIdDepth;
 		UINT RayIndex;
 		UINT RayCount;
 		UINT OutputQueueIndex;
-		UINT Padding0;
+		UINT FrameCounter;
 	};
 
 	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, ID3D12Resource* outputRays, ID3D12Resource* rayResults, ID3D12Resource* queueState, ID3D12Resource* dispatchArgs);

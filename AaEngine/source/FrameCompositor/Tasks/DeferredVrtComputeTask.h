@@ -54,8 +54,10 @@ private:
 	TextureStatePair depth;
 	TextureStatePair output;
 	UINT maxRays = 0;
+	UINT blueNoiseTexId = 0;
 	bool buffersNeedInitialTransition = false;
 
+	void loadBlueNoise();
 	void initializeResources(CompositorPass& pass);
 	void createDispatchCommandSignature();
 	void transitionBuffer(ID3D12GraphicsCommandList* commandList, ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after);

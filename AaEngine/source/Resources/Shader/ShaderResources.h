@@ -122,7 +122,7 @@ struct ResourcesInfo
 		CAMERA_DIRECTION,
 		VIEW_CAMERA_POSITION,
 		VIEW_CAMERA_DIRECTION,
-		FRAME_INDEX,
+		FRAME_COUNTER,
 	};
 	struct AutoParamInfo
 	{

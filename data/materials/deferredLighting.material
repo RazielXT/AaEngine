@@ -74,16 +74,6 @@ material DeferredVRT_FreshBlurV : PostProcess
 	}
 }
 
-material DeferredVRT_FreshComposite : PostProcess
-{
-	pixel_shader
-	{
-		file postprocess/deferredVRT_freshComposite.hlsl
-		entry PSMain
-		profile ps_6_6
-	}
-}
-
 material ToneMapping : PostProcess
 {
 	pixel_shader

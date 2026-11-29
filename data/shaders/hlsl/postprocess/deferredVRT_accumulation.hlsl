@@ -2,9 +2,6 @@
 
 float2 ViewportSizeInverse;
 
-SamplerState LinearSampler : register(s0);
-SamplerState PointSampler : register(s1);
-
 Texture2D currentRays : register(t0);
 Texture2D accumulatedRays : register(t1);
 Texture2D<float2> motionVectors : register(t2);
@@ -16,55 +13,60 @@ Texture2D<float4> normalMapPrev : register(t7);
 
 static const float DepthSigma = 0.3f;
 static const float NormalPower = 4.0f;
+// Taps whose previous-frame surface matches worse than this are dropped from the bilinear fetch
+// (same threshold the age pass uses to invalidate history).
+static const float TapAcceptance = 0.1f;
 
 // Running mean over the first frames, then an exponential average with this window
 // (1/50 matches the previous 0.98 steady-state history weight).
 static const float MaxHistoryFrames = 50.0f;
 
-// The GI color is half-res (texel p == top-left full-res texel 2*p, matching the trace and
-// linearDepthDownsample2). Full-res depth/normal guides must sample that same texel 2*p, not the
-// half-res pixel center (which point-samples full-res texel 2*p+1).
-static const float2 DepthUvOffsetScale = -0.25f;
-
-float BilateralWeight(float refDepth, float3 refNormal, float sampleDepth, float3 sampleNormal, float spatialWeight)
+float GeometryWeight(float refDepth, float3 refNormal, float sampleDepth, float3 sampleNormal)
 {
 	float depthDiff = abs(refDepth - sampleDepth) / max(refDepth, 1e-5f);
 	float depthWeight = exp(-depthDiff / DepthSigma);
 
 	float normalWeight = pow(saturate(dot(refNormal, sampleNormal)), NormalPower);
 
-	return spatialWeight * depthWeight * normalWeight;
+	return depthWeight * normalWeight;
 }
 
-// Returns false (via totalWeight==0) when the reprojected history is geometrically
-// incompatible with the current pixel, so the caller can fall back to a fresh source
-// instead of producing a divide-by-epsilon black.
-float4 BilateralGaussian3x3(Texture2D InputTex, float2 uv, float2 t, float refDepth, float3 refNormal, out float totalWeight)
+// Bilinear history fetch where each of the 4 taps is weighted by how well its previous-frame
+// surface matches the current pixel, then renormalized. Unlike a wider kernel this does not
+// re-filter history every frame, so residual noise does not diffuse into low-frequency blotches.
+// totalWeight == 0 means no tap belongs to the current surface (disocclusion).
+float4 BilateralBilinearHistory(float2 uv, float refDepth, float3 refNormal, out float totalWeight)
 {
-	static const float spatialKernel[9] = { 1, 2, 1, 2, 4, 2, 1, 2, 1 };
-	static const float2 offsets[9] = {
-		float2(-1, -1), float2(0, -1), float2(1, -1),
-		float2(-1,  0), float2(0,  0), float2(1,  0),
-		float2(-1,  1), float2(0,  1), float2(1,  1)
-	};
+	float2 size = 1.0f / ViewportSizeInverse;
+	float2 pos = uv * size - 0.5f;
+	int2 base = int2(floor(pos));
+	float2 f = pos - base;
+
+	const int2 offsets[4] = { int2(0, 0), int2(1, 0), int2(0, 1), int2(1, 1) };
+	const float bilinear[4] = { (1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y };
 
 	float4 weightedSum = 0;
 	totalWeight = 0;
 
 	[unroll]
-	for (int i = 0; i < 9; i++)
+	for (int i = 0; i < 4; i++)
 	{
-		float2 sampleUV = uv + offsets[i] * t;
-		float4 color = InputTex.Sample(LinearSampler, sampleUV);
+		int2 tap = base + offsets[i];
+		if (any(tap < 0) || any(tap >= int2(size)))
+			continue;
 
-		// Compare against the PREVIOUS frame at the reprojected location, which is
-		// the surface that produced the history we are about to blend in.
-		float2 guideUV = sampleUV + DepthUvOffsetScale * ViewportSizeInverse;
-		float sampleDepth = depthMapPrev.Sample(PointSampler, guideUV).r;
-		float3 sampleNormal = normalMapPrev.Sample(PointSampler, guideUV).rgb;
+		// GI texel p corresponds to full-res texel 2*p (top-left, matching the trace and
+		// linearDepthDownsample2). Compare against the PREVIOUS frame surface that produced the history.
+		int3 guideCoord = int3(tap * 2, 0);
+		float sampleDepth = depthMapPrev.Load(guideCoord);
+		float3 sampleNormal = normalMapPrev.Load(guideCoord).rgb;
 
-		float w = BilateralWeight(refDepth, refNormal, sampleDepth, sampleNormal, spatialKernel[i]);
-		weightedSum += color * w;
+		float geometry = GeometryWeight(refDepth, refNormal, sampleDepth, sampleNormal);
+		if (geometry < TapAcceptance)
+			continue;
+
+		float w = bilinear[i] * geometry;
+		weightedSum += accumulatedRays.Load(int3(tap, 0)) * w;
 		totalWeight += w;
 	}
 
@@ -87,17 +89,17 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float2 motionPixels = motionVectors.Load(int3(input.Position.xy * 2, 0));
 	float2 motionUV = motionPixels * ViewportSizeInverse * 0.5f;
 
-	float2 guideUV = input.TexCoord + DepthUvOffsetScale * ViewportSizeInverse;
-	float refDepth = depthMap.Sample(PointSampler, guideUV).r;
-	float3 refNormal = normalMap.Sample(PointSampler, guideUV).rgb;
+	int3 guideCoord = int3(int2(input.Position.xy) * 2, 0);
+	float refDepth = depthMap.Load(guideCoord);
+	float3 refNormal = normalMap.Load(guideCoord).rgb;
 
 	float2 reprojectedUV = input.TexCoord + motionUV;
-	float bilateralWeight;
-	float4 accumulated = BilateralGaussian3x3(accumulatedRays, reprojectedUV, ViewportSizeInverse, refDepth, refNormal, bilateralWeight);
+	float historyWeight;
+	float4 accumulated = BilateralBilinearHistory(reprojectedUV, refDepth, refNormal, historyWeight);
 
-	// If the bilateral kernel rejected every tap, the reprojected history is invalid
-	// for this pixel (typical on disocclusion edges when rotating the camera).
-	if (bilateralWeight <= 1e-5f)
+	// If every tap was rejected, the reprojected history is invalid for this pixel
+	// (typical on disocclusion edges when rotating the camera).
+	if (historyWeight <= 1e-5f)
 		return current;
 
 	// Unbiased running mean: history holds 'age' frames, current frame gets weight 1/(age+1).

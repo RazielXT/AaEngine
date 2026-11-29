@@ -8,11 +8,17 @@ SamplerState PointSampler : register(s1);
 Texture2D colorTex : register(t0);
 Texture2D<float> depthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
+Texture2D<float> ageTex : register(t3);
 
 // Relaxed bilateral parameters compared to accumulation (DepthSigma=0.1, NormalPower=8)
 static const float DepthSigma = 0.05f;
 static const float NormalPower = 2.0f;
-static const float StepScale = 1.0f;
+
+// Tap spacing (in half-res texels) for a fresh pixel. History noise falls as 1/sqrt(age+1), so the
+// radius shrinks the same way, keeping the visible noise roughly constant while detail fades in.
+static const float StepScaleAtAge0 = 1.5f;
+// Below this spacing the kernel is effectively identity and the pixel is passed through.
+static const float MinStepScale = 0.15f;
 
 #define KERNEL_RADIUS 4
 static const float spatialKernel[9] = { 0.028, 0.066, 0.124, 0.179, 0.206, 0.179, 0.124, 0.066, 0.028 };
@@ -35,7 +41,12 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float2 dir = float2(1, 0);
 #endif
 
-	float2 step = dir * ViewportSizeInverse * StepScale;
+	float age = ageTex.Load(int3(input.Position.xy, 0));
+	float stepScale = StepScaleAtAge0 * rsqrt(age + 1.0f);
+	if (stepScale < MinStepScale)
+		return colorTex.Load(int3(input.Position.xy, 0));
+
+	float2 step = dir * ViewportSizeInverse * stepScale;
 
 	// The GI color is half-res (texel p == top-left full-res texel 2*p, matching the trace and
 	// linearDepthDownsample2). The full-res depth/normal guide must sample that same texel 2*p,

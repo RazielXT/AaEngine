@@ -41,6 +41,8 @@ SamplerState LinearBorderSampler : register(s3);
 static const int NUM_RAY_MARCH_SAMPLES = 64;
 static const float MAX_REFLECTION_RAY_MARCH_STEP = (1.0f / (NUM_RAY_MARCH_SAMPLES + 1));
 static const int NUM_BINARY_SEARCH_SAMPLES = 8;
+// Assumed object thickness as fraction of distance from camera, rays further behind the depth buffer pass behind objects
+static const float SSR_RELATIVE_THICKNESS = 0.01f;
 
 float borderBlend(float2 uv, float edgeThreshold)
 {
@@ -65,86 +67,64 @@ float4 GetReflection(
 	float3 ScreenSpacePos,
 	float3 reflection)
 {
-	//Texture2D DepthBufferVeryLow = GetTexture(TexIdSceneDepthVeryLow);
-	//Texture2D DepthBufferLow = GetTexture(TexIdSceneDepthLow);
 	Texture2D DepthBufferHigh = GetTexture2D(TexIdSceneDepthHigh);
 	float3 PrevRaySample = ScreenSpacePos;
+	bool PrevBehind = false;
 
 	// Raymarch in the direction of the ScreenSpaceReflectionVec until you get an intersection with your z buffer
-	//if (ScreenSpaceReflectionVec.z < 0 && !(ScreenSpaceReflectionVec.x == 0 && ScreenSpaceReflectionVec.y == 0))
-	for (int RayStepIdx = 0; RayStepIdx<NUM_RAY_MARCH_SAMPLES; RayStepIdx++)
+	for (int RayStepIdx = 1; RayStepIdx < NUM_RAY_MARCH_SAMPLES; RayStepIdx++)
 	{
 		float w = lerp(0.5f, 1.5f, RayStepIdx * MAX_REFLECTION_RAY_MARCH_STEP);
 		float3 RaySample = w * (RayStepIdx * MAX_REFLECTION_RAY_MARCH_STEP) * ScreenSpaceReflectionVec + ScreenSpacePos;
 
-		if (RaySample.x < 0 || RaySample.y < 0 || RaySample.x > 1 || RaySample.y > 1)
+		if (RaySample.x < 0 || RaySample.y < 0 || RaySample.x > 1 || RaySample.y > 1 || RaySample.z <= 0)
 			break;
 
 		float ZBufferVal = DepthBufferHigh.Sample(DepthSampler, RaySample.xy).r;
+		bool Behind = RaySample.z < ZBufferVal; // reversed Z
 
-		if (RaySample.z < ZBufferVal)
+		if (Behind)
 		{
-			float3 MinRaySample = PrevRaySample;
-			float3 MaxRaySample = RaySample;
-			float3 MidRaySample;
-			float MaxDistance = 1;
-			float MinDistance = 0;
-			float DistanceWeight = 1;
+			float3 MinRaySample = PrevBehind ? RaySample : PrevRaySample; // in front of scene when just crossed
+			float3 MaxRaySample = RaySample;     // behind scene
 
-			for (int i = 0; i < NUM_BINARY_SEARCH_SAMPLES; i++)
+			// Refine only when ray just crossed the depth buffer, otherwise it's already marching behind something
+			if (!PrevBehind)
 			{
-				MidRaySample = lerp(MinRaySample, MaxRaySample, 0.5);
-				ZBufferVal = DepthBufferHigh.Sample(DepthSampler, MidRaySample.xy).r;
-				
-				if (MidRaySample.z > ZBufferVal)
+				for (int i = 0; i < NUM_BINARY_SEARCH_SAMPLES; i++)
 				{
-					MinRaySample = MidRaySample;
-					MinDistance += DistanceWeight;
-				}
-				else
-				{
-					MaxRaySample = MidRaySample;
-					MaxDistance -= DistanceWeight;
-				}
+					float3 MidRaySample = lerp(MinRaySample, MaxRaySample, 0.5);
+					float MidZ = DepthBufferHigh.Sample(DepthSampler, MidRaySample.xy).r;
 
-				DistanceWeight *= 0.5f;
-			}
-
-			float ZDiff = abs(ZBufferVal - MidRaySample.z);
-			
-			//secant
-			{
-				const float TotalDistance = MaxDistance - MinDistance;
-				const float3 RefinedMidRaySample = lerp(MinRaySample, MaxRaySample, MinDistance / TotalDistance);
-
-				ZBufferVal = DepthBufferHigh.Sample(DepthSampler, RefinedMidRaySample.xy).r;
-				float refinedDiff = abs(ZBufferVal - RefinedMidRaySample.z);
-
-				if (refinedDiff < ZDiff && MaxRaySample.z < ZBufferVal)
-				{
-					ZDiff = refinedDiff;
-					MidRaySample = RefinedMidRaySample;
+					if (MidRaySample.z > MidZ)
+						MinRaySample = MidRaySample;
+					else
+						MaxRaySample = MidRaySample;
 				}
 			}
 
-			//background
-			if (ZBufferVal == 0)
-				break;
+			// Always evaluate on the "behind" side so depth and color come from the same surface
+			float3 Hit = MaxRaySample;
+			float HitSceneZ = DepthBufferHigh.Sample(DepthSampler, Hit.xy).r;
 
-			const float MaxOffset = 0.00005f;
-			//skip something too far in front, this allows marching behind objects
-			if (ZDiff > MaxOffset * RayStepIdx)
+			// Thickness test in world units, raw reversed depth is too non-linear for this
+			float3 SceneWorld = ReconstructWorldPosition(Hit.xy, HitSceneZ, InvViewProjectionMatrix);
+			float3 RayWorld = ReconstructWorldPosition(Hit.xy, Hit.z, InvViewProjectionMatrix);
+			float SceneDist = distance(SceneWorld, CameraPosition);
+			float BehindDist = distance(RayWorld, CameraPosition) - SceneDist;
+
+			float3 BracketStart = ReconstructWorldPosition(MinRaySample.xy, MinRaySample.z, InvViewProjectionMatrix);
+			float Thickness = distance(BracketStart, RayWorld) + SceneDist * SSR_RELATIVE_THICKNESS;
+
+			if (HitSceneZ > 0 && BehindDist < Thickness)
 			{
-				continue;
+				float alpha = borderBlend(Hit.xy, 0.05f);
+				return float4(GetTexture2D(TexIdSceneColor).Sample(LinearBorderSampler, Hit.xy).rgb, alpha);
 			}
-
-			if (MidRaySample.x < 0 || MidRaySample.y < 0 || MidRaySample.x > 1 || MidRaySample.y > 1)
-				break;
-
-			float alpha = borderBlend(MidRaySample.xy, 0.05f);
-			return float4(GetTexture2D(TexIdSceneColor).Sample(LinearBorderSampler, MidRaySample.xy).rgb, alpha);
+			// else: ray passes behind an object in front, keep marching
 		}
 
+		PrevBehind = Behind;
 		PrevRaySample = RaySample;
 	}
 

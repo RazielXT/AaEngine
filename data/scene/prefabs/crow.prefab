@@ -2,4 +2,5 @@ object Crow
 {
 	material crow
 	model meshes/AnimatedCrow.mesh
+	startAnimation walking
 }

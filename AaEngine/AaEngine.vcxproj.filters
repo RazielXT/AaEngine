@@ -65,9 +65,6 @@
     <Filter Include="Source Files\RenderObject\Terrain">
       <UniqueIdentifier>{727402fa-5524-440f-a723-0047ab5b9c37}</UniqueIdentifier>
     </Filter>
-    <Filter Include="Source Files\RenderObject\Prefab">
-      <UniqueIdentifier>{57ce8cca-12f8-47b9-9f7e-0a387e025711}</UniqueIdentifier>
-    </Filter>
     <Filter Include="Source Files\RenderObject\Sky">
       <UniqueIdentifier>{c3d4e5f6-a7b8-9012-cdef-234567890123}</UniqueIdentifier>
     </Filter>
@@ -324,9 +321,6 @@
     </ClCompile>
     <ClCompile Include="source\Scene\SceneGraph.cpp">
       <Filter>Source Files\Scene</Filter>
-    </ClCompile>
-    <ClCompile Include="source\RenderObject\Prefab\PrefabLoader.cpp">
-      <Filter>Source Files\RenderObject\Prefab</Filter>
     </ClCompile>
     <ClCompile Include="source\RenderCore\CascadedShadowMaps.cpp">
       <Filter>Source Files\RenderCore</Filter>
@@ -683,9 +677,6 @@
     </ClInclude>
     <ClInclude Include="source\Scene\SceneGraph.h">
       <Filter>Source Files\Scene</Filter>
-    </ClInclude>
-    <ClInclude Include="source\RenderObject\Prefab\PrefabLoader.h">
-      <Filter>Source Files\RenderObject\Prefab</Filter>
     </ClInclude>
     <ClInclude Include="source\RenderCore\CascadedShadowMaps.h">
       <Filter>Source Files\RenderCore</Filter>

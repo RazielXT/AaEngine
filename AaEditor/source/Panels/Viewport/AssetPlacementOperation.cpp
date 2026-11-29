@@ -2,7 +2,7 @@
 
 #include "ApplicationCore.h"
 #include "FrameCompositor/Tasks/VoxelizeSceneTask.h"
-#include "RenderObject/Prefab/PrefabLoader.h"
+#include "PrefabLoader.h"
 #include "Resources/Model/GltfLoader.h"
 #include "Scene/Camera.h"
 #include "Scene/Collection/SceneCollection.h"
@@ -40,7 +40,7 @@ namespace
 		}
 		else if (assetPath.ends_with(".prefab"))
 		{
-			PrefabLoader::load(assetPath, { batch, app.renderWorld, app.renderSystem, app.resources, transform });
+			PrefabLoader::load(assetPath, { batch, app.resources, app.scene, app.entityRenderManager, transform });
 		}
 
 		batch.End(app.renderSystem.core.commandQueue).wait();

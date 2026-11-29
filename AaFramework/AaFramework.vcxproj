@@ -104,6 +104,7 @@
     <ClCompile Include="source\Physics\TerrainPhysics.cpp" />
     <ClCompile Include="source\Physics\WaterSimInteractionUpdater.cpp" />
     <ClCompile Include="source\SceneParser.cpp" />
+    <ClCompile Include="source\PrefabLoader.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="source\CameraHandler.h" />
@@ -135,6 +136,7 @@
     <ClInclude Include="source\Physics\TerrainPhysics.h" />
     <ClInclude Include="source\Physics\WaterSimInteractionUpdater.h" />
     <ClInclude Include="source\SceneParser.h" />
+    <ClInclude Include="source\PrefabLoader.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

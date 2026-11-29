@@ -118,7 +118,6 @@
     <ClCompile Include="source\Resources\Model\GltfLoader.cpp" />
     <ClCompile Include="source\RenderCore\MeshUtils.cpp" />
     <ClCompile Include="source\Scene\ObjectId.cpp" />
-    <ClCompile Include="source\RenderObject\Prefab\PrefabLoader.cpp" />
     <ClCompile Include="source\FrameCompositor\Tasks\PrepareFrameTask.cpp" />
     <ClCompile Include="source\RenderObject\Terrain\ProgressiveTerrain.cpp" />
     <ClCompile Include="source\RenderCore\RenderTargetHeap.cpp" />
@@ -230,7 +229,6 @@
     <ClInclude Include="source\RenderCore\MeshUtils.h" />
     <ClInclude Include="source\Scene\ObjectId.h" />
     <ClInclude Include="source\RenderCore\PixColor.h" />
-    <ClInclude Include="source\RenderObject\Prefab\PrefabLoader.h" />
     <ClInclude Include="source\FrameCompositor\Tasks\PrepareFrameTask.h" />
     <ClInclude Include="source\RenderObject\Terrain\ProgressiveTerrain.h" />
     <ClInclude Include="source\RenderCore\RenderTargetHeap.h" />

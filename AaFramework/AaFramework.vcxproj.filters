@@ -46,6 +46,9 @@
     <ClCompile Include="source\SceneParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="source\PrefabLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="source\Managers\EntityRenderManager.cpp">
       <Filter>Source Files\Managers</Filter>
     </ClCompile>
@@ -112,6 +115,9 @@
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="source\SceneParser.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="source\PrefabLoader.h">
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="source\Managers\EntityRenderManager.h">

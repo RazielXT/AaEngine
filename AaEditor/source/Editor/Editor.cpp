@@ -215,5 +215,5 @@ void Editor::prepareElements(Camera& camera)
 	ImGui::End();
 
 	viewportPanel.draw(camera);
-	sidePanel.draw();
+	sidePanel.draw(camera);
 }

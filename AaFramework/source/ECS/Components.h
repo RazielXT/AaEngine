@@ -42,6 +42,11 @@ namespace ECS
 		Entity parent;
 	};
 
+	struct PlacedAssetComponent
+	{
+		std::string path;
+	};
+
 	struct RenderComponent
 	{
 		VertexBufferModel* model{};

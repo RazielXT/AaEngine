@@ -87,6 +87,7 @@
     <ClCompile Include="source\FollowCamera.cpp" />
     <ClCompile Include="source\FreeCamera.cpp" />
     <ClCompile Include="source\ApplicationCore.cpp" />
+    <ClCompile Include="source\AssetLoader.cpp" />
     <ClCompile Include="source\InputHandler.cpp" />
     <ClCompile Include="source\Managers\EntityRenderManager.cpp" />
     <ClCompile Include="source\Managers\PhysicsSystem.cpp" />
@@ -104,6 +105,7 @@
     <ClCompile Include="source\Physics\TerrainPhysics.cpp" />
     <ClCompile Include="source\Physics\WaterSimInteractionUpdater.cpp" />
     <ClCompile Include="source\SceneParser.cpp" />
+    <ClCompile Include="source\SceneState.cpp" />
     <ClCompile Include="source\PrefabLoader.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -115,6 +117,7 @@
     <ClInclude Include="source\FollowCamera.h" />
     <ClInclude Include="source\FreeCamera.h" />
     <ClInclude Include="source\ApplicationCore.h" />
+    <ClInclude Include="source\AssetLoader.h" />
     <ClInclude Include="source\InputHandler.h" />
     <ClInclude Include="source\Managers\EntityRenderManager.h" />
     <ClInclude Include="source\Managers\PhysicsSystem.h" />
@@ -136,6 +139,7 @@
     <ClInclude Include="source\Physics\TerrainPhysics.h" />
     <ClInclude Include="source\Physics\WaterSimInteractionUpdater.h" />
     <ClInclude Include="source\SceneParser.h" />
+    <ClInclude Include="source\SceneState.h" />
     <ClInclude Include="source\PrefabLoader.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

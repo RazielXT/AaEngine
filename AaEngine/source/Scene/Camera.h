@@ -37,6 +37,8 @@ public:
 	void resetRotation();
 	float getYaw() const;
 	float getPitch() const;
+	void setYaw(float);
+	void setPitch(float);
 
 	void setDirection(Vector3 Direction);
 	void lookAt(Vector3 target);

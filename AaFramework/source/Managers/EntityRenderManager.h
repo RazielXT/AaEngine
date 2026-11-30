@@ -26,6 +26,7 @@ public:
 	ObjectId getObjectId(ECS::Entity entity) const;
 	RenderEntity* getRenderEntity(ECS::Entity entity) const;
 	const std::vector<ECS::RenderBinding>* getRenderBindings(ECS::Entity entity) const;
+	void initializeTransformation(ECS::Entity entity, const ObjectTransformation& transformation);
 
 private:
 	void addRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);

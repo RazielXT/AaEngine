@@ -12,6 +12,7 @@
 #include "Physics/Render/PhysicsRenderTask.h"
 #include "Objects/SplineConstruction.h"
 #include <dxgidebug.h>
+#include <algorithm>
 #include <filesystem>
 
 ApplicationCore::ApplicationCore(TargetViewport& viewport)
@@ -153,6 +154,51 @@ void ApplicationCore::onViewportResize(UINT, UINT)
 
 void ApplicationCore::onScreenResize(UINT, UINT)
 {
+}
+
+void ApplicationCore::updateEnvironment(const SceneState::Environment& environment)
+{
+	const float declination = XMConvertToRadians(-23.44f)
+		* std::cos(XM_2PI / 365.0f * (environment.dayOfYear + 10));
+	const float hourAngle = (environment.timeOfDay - 12.0f) * (XM_PI / 12.0f);
+	const float latitude = environment.latitude;
+
+	const float sinAltitude = std::sin(latitude) * std::sin(declination)
+		+ std::cos(latitude) * std::cos(declination) * std::cos(hourAngle);
+	const float altitude = std::asin(std::clamp(sinAltitude, -1.0f, 1.0f));
+	const float cosAzimuth = (std::sin(declination) - std::sin(altitude) * std::sin(latitude))
+		/ (std::cos(altitude) * std::cos(latitude));
+	float azimuth = std::acos(std::clamp(cosAzimuth, -1.0f, 1.0f));
+	if (hourAngle > 0)
+		azimuth = XM_2PI - azimuth;
+
+	const Vector3 sunPosition(
+		std::cos(altitude) * std::sin(azimuth),
+		std::sin(altitude),
+		std::cos(altitude) * std::cos(azimuth));
+	lights.directionalLight.direction = -sunPosition;
+	lights.directionalLight.direction.Normalize();
+
+	const float moonHourAngle = hourAngle + XMConvertToRadians(environment.moonOrbitAngle);
+	const float moonDeclination = declination + XMConvertToRadians(environment.moonOrbitTilt);
+	const float sinMoonAltitude = std::sin(latitude) * std::sin(moonDeclination)
+		+ std::cos(latitude) * std::cos(moonDeclination) * std::cos(moonHourAngle);
+	const float moonAltitude = std::asin(std::clamp(sinMoonAltitude, -1.0f, 1.0f));
+	const float cosMoonAzimuth = (std::sin(moonDeclination)
+		- std::sin(moonAltitude) * std::sin(latitude))
+		/ (std::cos(moonAltitude) * std::cos(latitude));
+	float moonAzimuth = std::acos(std::clamp(cosMoonAzimuth, -1.0f, 1.0f));
+	if (std::sin(moonHourAngle) > 0)
+		moonAzimuth = XM_2PI - moonAzimuth;
+
+	params.sky.MoonDirection = Vector3(
+		std::cos(moonAltitude) * std::sin(moonAzimuth),
+		std::sin(moonAltitude),
+		std::cos(moonAltitude) * std::cos(moonAzimuth));
+
+	const float eclipseFactor = smoothstep(
+		0.9995f, 0.99995f, params.sky.MoonDirection.Dot(-params.sky.SunDirection));
+	params.sky.EclipseFactor = std::lerp(1.0f, 0.05f, eclipseFactor);
 }
 
 void ApplicationCore::loadScene()

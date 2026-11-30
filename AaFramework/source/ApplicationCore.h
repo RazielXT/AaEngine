@@ -21,6 +21,7 @@
 #include "Managers/AnimationSystem.h"
 #include "Managers/RenderFacilitySystems.h"
 #include "Managers/WaterSystem.h"
+#include "SceneState.h"
 
 #include <memory>
 #include <vector>
@@ -58,6 +59,7 @@ public:
 	HRESULT present();
 
 	void loadScene();
+	void updateEnvironment(const SceneState::Environment& environment);
 
 	RenderSystem renderSystem;
 	GraphicsResources resources;

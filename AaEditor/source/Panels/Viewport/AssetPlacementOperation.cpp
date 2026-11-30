@@ -1,12 +1,9 @@
 #include "AssetPlacementOperation.h"
 
 #include "ApplicationCore.h"
+#include "AssetLoader.h"
 #include "FrameCompositor/Tasks/VoxelizeSceneTask.h"
-#include "PrefabLoader.h"
-#include "Resources/Model/GltfLoader.h"
 #include "Scene/Camera.h"
-#include "Scene/Collection/SceneCollection.h"
-#include "SceneParser.h"
 
 #include <ResourceUploadBatch.h>
 
@@ -28,20 +25,8 @@ namespace
 		ResourceUploadBatch batch(app.renderSystem.core.device);
 		batch.Begin();
 
-		if (assetPath.ends_with(".gltf"))
-		{
-			SceneCollection::LoadCtx loadContext = { batch, app.renderWorld, app.renderSystem, app.resources, transform };
-			auto scene = GltfLoader::load(assetPath, loadContext);
-			SceneCollection::loadResource(scene, loadContext);
-		}
-		else if (assetPath.ends_with(".scene"))
-		{
-			SceneParser::load(assetPath, { batch, app.renderWorld, app.renderSystem, app.resources, app.scene, app.entityRenderManager, transform });
-		}
-		else if (assetPath.ends_with(".prefab"))
-		{
-			PrefabLoader::load(assetPath, { batch, app.resources, app.scene, app.entityRenderManager, transform });
-		}
+		AssetLoader::load(assetPath,
+			{ batch, app.renderWorld, app.renderSystem, app.resources, app.scene, app.entityRenderManager, transform });
 
 		batch.End(app.renderSystem.core.commandQueue).wait();
 		VoxelizeSceneTask::Get().revoxelize();

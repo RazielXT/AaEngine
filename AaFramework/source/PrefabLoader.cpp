@@ -4,6 +4,7 @@
 #include "Resources/GraphicsResources.h"
 #include "Utils/ConfigParser.h"
 #include "Utils/Logger.h"
+#include <filesystem>
 #include <format>
 
 std::vector<ECS::Entity> PrefabLoader::load(const std::string& path, Ctx ctx)
@@ -51,6 +52,13 @@ std::vector<ECS::Entity> PrefabLoader::load(const std::string& path, Ctx ctx)
 		}
 
 		entities.push_back(entity);
+	}
+
+	if (entities.size() > 1)
+	{
+		auto group = ctx.entityRenderManager.create(std::filesystem::path(path).stem().string(), ctx.placement);
+		for (auto entity : entities)
+			ctx.scene.AddComponent(entity, ECS::ParentComponent{ group });
 	}
 
 	return entities;

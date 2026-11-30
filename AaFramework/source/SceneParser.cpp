@@ -308,7 +308,7 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 	}
 }
 
-void loadNode(const xml_node& nodeElement, SceneNode* parentNode = nullptr)
+void loadNode(const xml_node& nodeElement, SceneNode* parentNode = nullptr, ECS::Entity rootParent = {})
 {
 	SceneNode node;
 
@@ -321,10 +321,8 @@ void loadNode(const xml_node& nodeElement, SceneNode* parentNode = nullptr)
 	else
 		node = *parentNode;
 
-	auto name = nodeElement.attribute("name").value();
 	bool visible = nodeElement.attribute("visibility").value() != std::string("hidden");
-	node.entity = ctx->entityRenderManager.create(name, node.transformation,
-		parentNode ? parentNode->entity : ECS::Entity{});
+	node.entity = rootParent;
 
 	for (const auto& element : nodeElement.children())
 	{
@@ -333,7 +331,10 @@ void loadNode(const xml_node& nodeElement, SceneNode* parentNode = nullptr)
 		if (elementName == "entity")
 			loadEntity(element, &node, visible);
 		if (elementName == "node")
-			loadNode(element, &node);
+		{
+			auto name = nodeElement.attribute("name").value();
+			loadNode(element, &node, ctx->entityRenderManager.create(name, node.transformation, rootParent));
+		}
 // 		else if (elementName == "light")
 // 			loadLight(childElement, &node, renderWorld);
 	}
@@ -353,10 +354,14 @@ SceneParser::Result SceneParser::load(std::filesystem::path path, Ctx parseCtx)
 	if (xml_document doc; doc.load_file(path.c_str()))
 	{
 		const auto& scene = doc.child("scene");
-
-		for (const auto& node : scene.child("nodes").children())
+		const auto& rootNodes = scene.child("nodes");
+		if (rootNodes.first_child())
 		{
-			loadNode(node);
+			auto sceneRoot = ctx->entityRenderManager.create(path.parent_path().stem().string(), parseCtx.placement);
+			result.root = sceneRoot;
+
+			for (const auto& node : rootNodes.children())
+				loadNode(node, nullptr, sceneRoot);
 		}
 	}
 

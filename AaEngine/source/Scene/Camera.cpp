@@ -213,6 +213,16 @@ float Camera::getPitch() const
 	return pitch_;
 }
 
+void Camera::setYaw(float f)
+{
+	yaw_ = f;
+}
+
+void Camera::setPitch(float f)
+{
+	pitch_ = f;
+}
+
 void Camera::restoreYawPitchFromDirection()
 {
 	// Compute yaw/pitch from current direction and reset direction to canonical forward

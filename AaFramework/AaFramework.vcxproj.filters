@@ -43,7 +43,13 @@
     <ClCompile Include="source\ApplicationCore.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="source\AssetLoader.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="source\SceneParser.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
+    <ClCompile Include="source\SceneState.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
     <ClCompile Include="source\PrefabLoader.cpp">
@@ -114,7 +120,13 @@
     <ClInclude Include="source\ApplicationCore.h">
       <Filter>Source Files</Filter>
     </ClInclude>
+    <ClInclude Include="source\AssetLoader.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
     <ClInclude Include="source\SceneParser.h">
+      <Filter>Source Files</Filter>
+    </ClInclude>
+    <ClInclude Include="source\SceneState.h">
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="source\PrefabLoader.h">

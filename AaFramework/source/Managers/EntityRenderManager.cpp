@@ -134,6 +134,22 @@ const std::vector<ECS::RenderBinding>* EntityRenderManager::getRenderBindings(EC
 	return runtime ? &runtime->bindings : nullptr;
 }
 
+void EntityRenderManager::initializeTransformation(ECS::Entity entity,
+	const ObjectTransformation& transformation)
+{
+	auto* transform = scene.GetComponent<ECS::TransformComponent>(entity);
+	if (!transform)
+		return;
+
+	transform->transformation = transformation;
+	scene.NotifyComponentChanged<ECS::TransformComponent>(entity);
+
+	if (auto* runtime = scene.GetComponent<ECS::EntityRenderInfoComponent>(entity))
+		for (const ECS::RenderBinding& binding : runtime->bindings)
+			if (binding.entity && binding.syncTransform)
+				binding.entity->setTransformation(transformation, true);
+}
+
 void EntityRenderManager::addRenderEntity(ECS::Entity entity, ECS::RenderComponent& component)
 {
 	auto* transform = scene.GetComponent<ECS::TransformComponent>(entity);

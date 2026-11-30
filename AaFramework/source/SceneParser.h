@@ -23,6 +23,7 @@ namespace SceneParser
 	struct Result
 	{
 		std::map<MaterialInstance*, InstanceGroupDescription> instanceDescriptions;
+		ECS::Entity root;
 	};
 
 	Result load(std::filesystem::path, Ctx ctx);

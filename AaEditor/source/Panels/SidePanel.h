@@ -4,6 +4,7 @@
 #include "SidePanelSections/SplineRoadSection.h"
 #include "SidePanelSections/TextureOverlaySection.h"
 #include "SidePanelSections/VgiSection.h"
+#include "SceneState.h"
 
 #include <memory>
 
@@ -12,6 +13,7 @@ class EditorSelection;
 class SceneTreePanel;
 class SplineRoadTool;
 class ViewportPanel;
+class Camera;
 struct DebugState;
 struct ObjectTransformation;
 
@@ -22,7 +24,7 @@ public:
 	SidePanel(ApplicationCore& app, EditorSelection& selection, DebugState& state, SceneTreePanel& sceneTree, ViewportPanel& viewportPanel);
 	~SidePanel();
 
-	void draw();
+	void draw(Camera& camera);
 
 private:
 
@@ -36,5 +38,6 @@ private:
 	VgiSection vgiSection;
 	SkySection skySection;
 	SplineRoadSection splineRoadSection;
+	SceneState::Environment sceneEnvironment;
 	std::unique_ptr<SplineRoadTool> splineRoadTool;
 };

@@ -11,6 +11,8 @@
 #include "Physics/Render/PhysicsRenderTask.h"
 #include "Resources/Shader/ShaderResources.h"
 #include "FrameCompositor/Tasks/SceneRenderTask.h"
+#include "FrameCompositor/Tasks/VoxelizeSceneTask.h"
+#include "SceneState.h"
 
 static WaterPaintTool* waterPaintTool;
 
@@ -19,14 +21,29 @@ SidePanel::SidePanel(ApplicationCore& a, EditorSelection& sel, DebugState& st, S
 {
 	waterPaintTool = new WaterPaintTool(a, viewportPanel);
 	splineRoadTool = std::make_unique<SplineRoadTool>(a, viewportPanel);
+	app.updateEnvironment(sceneEnvironment);
 }
 
 SidePanel::~SidePanel() = default;
 
-void SidePanel::draw()
+void SidePanel::draw(Camera& camera)
 {
 	ImGui::Begin("SidePanel");
 	selection.prune();
+
+	if (ImGui::CollapsingHeader("Scene State"), ImGuiTreeNodeFlags_DefaultOpen)
+	{
+		static char statePath[512] = "data/scene/editor-state.scenestate";
+		ImGui::InputText("File", statePath, std::size(statePath));
+		if (ImGui::Button("Save"))
+			SceneState::save(statePath, app, camera, sceneEnvironment);
+		ImGui::SameLine();
+		if (ImGui::Button("Load") && SceneState::load(statePath, app, camera, sceneEnvironment))
+		{
+			selection.clear();
+			VoxelizeSceneTask::Get().revoxelize();
+		}
+	}
 
 	if (ImGui::CollapsingHeader("Rendering"), ImGuiTreeNodeFlags_DefaultOpen)
 	{
@@ -472,7 +489,7 @@ void SidePanel::draw()
 
 	if (ImGui::CollapsingHeader("Sky"))
 	{
-		skySection.draw(app);
+		skySection.draw(app, sceneEnvironment);
 	}
 
 	if (ImGui::CollapsingHeader("Interaction"))

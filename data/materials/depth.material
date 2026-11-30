@@ -25,7 +25,7 @@ material DepthSkinnedCullNone : DepthSkinned
 
 material DepthInstancing : Depth
 {
-	shader_defines ALPHA_TEST
+	shader_defines INSTANCED
 }
 
 material DepthAlpha : Depth

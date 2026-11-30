@@ -31,21 +31,7 @@ void SidePanel::draw(Camera& camera)
 	ImGui::Begin("SidePanel");
 	selection.prune();
 
-	if (ImGui::CollapsingHeader("Scene State"), ImGuiTreeNodeFlags_DefaultOpen)
-	{
-		static char statePath[512] = "data/scene/editor-state.scenestate";
-		ImGui::InputText("File", statePath, std::size(statePath));
-		if (ImGui::Button("Save"))
-			SceneState::save(statePath, app, camera, sceneEnvironment);
-		ImGui::SameLine();
-		if (ImGui::Button("Load") && SceneState::load(statePath, app, camera, sceneEnvironment))
-		{
-			selection.clear();
-			VoxelizeSceneTask::Get().revoxelize();
-		}
-	}
-
-	if (ImGui::CollapsingHeader("Rendering"), ImGuiTreeNodeFlags_DefaultOpen)
+	if (ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		if (ImGui::Button("Reload shaders"))
 			state.reloadShaders = true;
@@ -58,6 +44,20 @@ void SidePanel::draw(Camera& camera)
 		static bool lowGraphics = false;
 		if (ImGui::Checkbox("Low graphics", &lowGraphics))
 			state.compositorDefine = { "LOW_GRAPHICS", lowGraphics };
+	}
+
+	if (ImGui::CollapsingHeader("Scene State"))
+	{
+		static char statePath[512] = "./editor-state.xml";
+		ImGui::InputText("File", statePath, std::size(statePath), ImGuiInputTextFlags_ReadOnly);
+		if (ImGui::Button("Save"))
+			SceneState::save(statePath, app, camera, sceneEnvironment);
+		ImGui::SameLine();
+		if (ImGui::Button("Load") && SceneState::load(statePath, app, camera, sceneEnvironment))
+		{
+			selection.clear();
+			VoxelizeSceneTask::Get().revoxelize();
+		}
 	}
 
 	if (ImGui::CollapsingHeader("Scene"))

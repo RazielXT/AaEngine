@@ -47,10 +47,10 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 #ifndef NO_GI
 	float3 giLighting = giMap.Load(int3(input.Position.xy, 0)).rgb;// + worldNormal.y * Sky.SunColor * 0.1;// * saturate(dot(Sky.SunDirection, worldNormal) + 0.5);
 #else
-	float3 skyColor = getSkyColor(worldNormal, Sky, LinearSampler);
+	float3 skyColor = getSkyColor(-worldNormal, Sky, LinearSampler);
 	//skyColor = skyColor * saturate(worldNormal.y);
 
-	float3 giLighting = 0.1 * abs(dot(-Sky.SunDirection, worldNormal)) + skyColor * 0.2;
+	float3 giLighting = 0.05f * abs(dot(-Sky.SunDirection, worldNormal)) + skyColor * 0.1f;
 #endif
 
 	float3 lighting = dotLighting * Sky.SunColor * directShadow + giLighting + emmisive * 10;

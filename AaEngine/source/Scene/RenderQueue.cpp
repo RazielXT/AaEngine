@@ -219,16 +219,10 @@ void RenderQueue::EntityEntry::rebuildMaterial(MaterialTechnique technique)
 		if (!materialOverride)
 			materialOverride = std::make_unique<MaterialPropertiesOverride>();
 
-// 		if (entity->geometry.type == EntityGeometry::Type::Instancing)
-// 		{
-// 			auto group = (InstanceGroup*)entity->geometry.source;
-// 			material->AppendParameterOverride(*materialOverride, "ResIdIdsBuffer", &group->gpuIdsBufferHeapIdx, sizeof(UINT));
-// 		}
-// 		else
-		{
-			UINT id = entity->getGlobalId().value;
-			material->AppendParameterOverride(*materialOverride, "EntityId", id);
-		}
+		material->AppendParameterOverride(*materialOverride, "EntityId", entity->getGlobalId().value);
+		material->AppendParameterOverride(*materialOverride, "HasInstanceIds", UINT(entity->geometry.instanceIdsHeapIndex.has_value()));
+		material->AppendParameterOverride(*materialOverride, "ResIdIdsBuffer", entity->geometry.instanceIdsHeapIndex.value_or(0));
+		material->AppendParameterOverride(*materialOverride, "InstanceIdsOffset", entity->geometry.instanceIdsOffset);
 	}
 
 	if (technique == MaterialTechnique::Voxelize)

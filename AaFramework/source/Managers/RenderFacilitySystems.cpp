@@ -5,6 +5,7 @@
 #include "RenderObject/Vegetation/Vegetation.h"
 #include "RenderObject/Grass/Grass.h"
 #include "Scene/EntityInstancing.h"
+#include "Utils/Logger.h"
 
 TerrainSystem::TerrainSystem(ECS::Scene& s, EntityRenderManager& manager,
 	RenderWorld& world, RenderServices& services, ProgressiveTerrain& facility)
@@ -266,10 +267,17 @@ InstancingSystem::InstancingSystem(ECS::Scene& s, EntityRenderManager& manager,
 			if (changedEntity == entity)
 				apply(component);
 		});
+	transformChangedSubscription = scene.Events<ECS::TransformComponent>().SubscribeChanged(
+		[this](ECS::Entity changedEntity, ECS::TransformComponent& transform)
+		{
+			if (auto* instance = scene.GetComponent<ECS::InstanceComponent>(changedEntity))
+				instancing.setTransformation(instance->objectId, transform.transformation);
+		});
 }
 
 InstancingSystem::~InstancingSystem()
 {
+	scene.Events<ECS::TransformComponent>().Unsubscribe(transformChangedSubscription);
 	scene.Events<ECS::InstancingComponent>().Unsubscribe(addedSubscription);
 	scene.Events<ECS::InstancingComponent>().Unsubscribe(removedSubscription);
 	scene.Events<ECS::InstancingComponent>().Unsubscribe(changedSubscription);
@@ -297,12 +305,74 @@ void InstancingSystem::activate(ECS::Entity owner, ECS::InstancingComponent& com
 	entity = owner;
 	apply(component);
 	renderServices.provide(instancing);
-	auto proxies = instancing.getRenderEntities();
-	for (UINT index = 0; index < proxies.size(); index++)
+	for (const auto& [groupId, group] : instancing.getGroups())
 	{
-		proxies[index]->clearFlag(RenderObjectFlag::Disabled);
-		renderManager.bindRenderObject(entity, *proxies[index], "Instance Sector " + std::to_string(index), ECS::RenderBindingOwnership::External, false);
+		createGroup("Group " + std::to_string(groupId), groupId);
 	}
+}
+
+ECS::Entity InstancingSystem::build(std::string name, const InstanceGroupDescription& description)
+{
+	if (!scene.IsAlive(entity))
+	{
+		Logger::logWarning("Attach InstancingSystem before creating instance groups");
+		return {};
+	}
+	auto* group = instancing.build(renderWorld, description);
+	if (!group)
+		return {};
+	return createGroup(std::move(name), group->entity->getGlobalId().getGroupId());
+}
+
+ECS::Entity InstancingSystem::buildHeightmap(std::string name, const HeightmapInstanceGroupDescription& description, const ProgressiveTerrain& terrain)
+{
+	if (!scene.IsAlive(entity))
+	{
+		Logger::logWarning("Attach InstancingSystem before creating instance groups");
+		return {};
+	}
+	auto* group = instancing.buildHeightmap(renderWorld, description, terrain);
+	if (!group)
+		return {};
+	return createGroup(std::move(name), group->entity->getGlobalId().getGroupId());
+}
+
+ECS::Entity InstancingSystem::createGroup(std::string name, UINT groupId)
+{
+	auto* group = instancing.getGroup(groupId);
+	for (ECS::Entity existing : scene.Entities())
+	{
+		auto* component = scene.GetComponent<ECS::InstanceGroupComponent>(existing);
+		if (component && component->groupId == groupId)
+		{
+			scene.AddComponent(existing, ECS::ParentComponent{ entity });
+			for (auto& sector : group->sectors)
+			{
+				sector.entity->clearFlag(RenderObjectFlag::Disabled);
+				renderManager.bindRenderObject(existing, *sector.entity, "Instance Sector",
+					ECS::RenderBindingOwnership::External, false);
+			}
+			return existing;
+		}
+	}
+
+	auto owner = renderManager.create(std::move(name), {}, entity);
+	scene.AddComponent(owner, ECS::InstanceGroupComponent{ groupId, group->heightmapPlaced });
+	for (UINT index = 0; index < group->sectors.size(); index++)
+	{
+		auto* proxy = group->sectors[index].entity;
+		proxy->clearFlag(RenderObjectFlag::Disabled);
+		renderManager.bindRenderObject(owner, *proxy, "Instance Sector " + std::to_string(index),
+			ECS::RenderBindingOwnership::External, false);
+	}
+	for (UINT index = 0; index < group->entities.size(); index++)
+	{
+		ObjectId id(index, ObjectType::Instanced, groupId);
+		auto instance = renderManager.create("Instance " + std::to_string(index), group->entities[index].transformation, owner);
+		scene.AddComponent(instance, ECS::InstanceComponent{ id });
+		renderManager.bindRenderObject(instance, *group->getEntity(index), id, "Instance");
+	}
+	return owner;
 }
 
 void InstancingSystem::deactivate()

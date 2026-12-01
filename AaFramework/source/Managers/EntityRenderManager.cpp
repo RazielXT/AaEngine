@@ -60,10 +60,20 @@ ECS::Entity EntityRenderManager::create(std::string name, const ObjectTransforma
 void EntityRenderManager::bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, std::string role,
 	ECS::RenderBindingOwnership ownership, bool syncTransform)
 {
+	bindRenderObject(owner, renderEntity, renderEntity.getGlobalId(), std::move(role), ownership, syncTransform);
+}
+
+void EntityRenderManager::bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, ObjectId objectId, std::string role)
+{
+	bindRenderObject(owner, renderEntity, objectId, std::move(role), ECS::RenderBindingOwnership::External, false);
+}
+
+void EntityRenderManager::bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, ObjectId objectId,
+	std::string role, ECS::RenderBindingOwnership ownership, bool syncTransform)
+{
 	if (!scene.IsAlive(owner))
 		return;
 
-	const ObjectId objectId = renderEntity.getGlobalId();
 	if (auto existingOwner = getEntity(objectId); scene.IsAlive(existingOwner))
 		unbindRenderObject(objectId);
 

@@ -3,6 +3,7 @@
 #include "Resources/GraphicsResources.h"
 #include "Resources/Material/Material.h"
 #include "RenderObject/Terrain/ProgressiveTerrain.h"
+#include "Utils/Logger.h"
 
 void InstancingManager::initialize(RenderSystem& rs, GraphicsResources& graphicsResources)
 {
@@ -24,6 +25,8 @@ void InstancingManager::clear()
 {
 	groups.clear();
 	updates.clear();
+	for (auto& buffers : retiredInstanceBuffers)
+		buffers.clear();
 }
 
 void InstancingManager::detach(RenderWorld& renderWorld)
@@ -80,7 +83,13 @@ void InstancingManager::setTransformation(ObjectId id, const ObjectTransformatio
 
 Vector3 InstancingManager::getCenterPosition(ObjectId id) const
 {
-	return getTransformation(id).position;
+	return Vector3::Transform(getBoundingBox(id).Center, getTransformation(id).createWorldMatrix());
+}
+
+BoundingBox InstancingManager::getBoundingBox(ObjectId id) const
+{
+	auto* group = getGroup(id.getGroupId());
+	return group ? group->modelBbox : BoundingBox{};
 }
 
 void InstancingManager::updateEntity(ObjectId id, const ObjectTransformation& transform)
@@ -90,10 +99,16 @@ void InstancingManager::updateEntity(ObjectId id, const ObjectTransformation& tr
 
 void InstancingManager::update()
 {
+	// This frame slot has finished on the GPU; replaced buffers can now be released.
+	auto& retired = retiredInstanceBuffers[renderSystem ? renderSystem->core.frameIndex : 0];
+	retired.clear();
+
 	for (auto& info : updates)
 	{
 		auto& group = groups[info.id.getGroupId()];
 
+		auto sectorIdx = group->entities[info.id.getLocalIdx()].sectorIndex;
+		retired.push_back(group->sectors[sectorIdx].gpuBuffer);
 		group->update(info.id.getLocalIdx(), info.transform);
 	}
 
@@ -104,6 +119,12 @@ InstanceGroup* InstancingManager::build(RenderWorld& renderWorld, const Instance
 {
 	if (description.objects.empty())
 		return nullptr;
+
+	if (description.objects.size() > 0x10000 || groups.size() >= 0x1000)
+	{
+		Logger::logWarning("Cannot build instance group: ObjectId capacity exceeded");
+		return nullptr;
+	}
 
 	auto& it = groups[groups.size()];
 	it = std::make_unique<InstanceGroup>();
@@ -162,18 +183,28 @@ void InstanceGroup::create(RenderWorld& renderWorld, const InstanceGroupDescript
 	model = description.model;
 	modelBbox = description.model->bbox;
 
-	std::vector<UINT> ids;
-	ids.resize(count);
 	entities.resize(count);
 	for (size_t i = 0; i < description.objects.size(); i++)
 	{
 		entities[i].transformation = description.objects[i];
-		ids[i] = ObjectId(i, ObjectType::Instanced, groupIdx).value;
+	}
+
+	createSectors(renderWorld, groupIdx);
+
+	std::vector<UINT> ids;
+	ids.reserve(count);
+	// SV_InstanceID is sector-local, matching each sector's packed transform order.
+	for (auto& sector : sectors)
+	{
+		sector.entity->geometry.instanceIdsOffset = (UINT)ids.size();
+		for (auto instanceIdx : sector.instanceIndices)
+			ids.push_back(ObjectId(instanceIdx, ObjectType::Instanced, groupIdx).value);
 	}
 	gpuIdsBuffer = ShaderDataBuffers::get().CreateUploadStructuredBuffer(ids.data(), sizeof(UINT) * ids.size());
 	gpuIdsBufferView = DescriptorManager::get().createBufferView(gpuIdsBuffer.Get(), sizeof(UINT), count);
 
-	createSectors(renderWorld, groupIdx);
+	for (auto& sector : sectors)
+		sector.entity->geometry.instanceIdsHeapIndex = gpuIdsBufferView.heapIndex;
 }
 
 void InstanceGroup::update(UINT idx, ObjectTransformation transform)
@@ -262,17 +293,19 @@ void InstanceGroup::rebuildSector(UINT sectorIdx)
 void InstanceGroup::updateSectorBbox(UINT sectorIdx)
 {
 	auto& sector = sectors[sectorIdx];
-	const auto& first = entities[sector.instanceIndices.front()].transformation;
-	BoundingBoxVolume volume{ first.position, first.position };
+	BoundingBox bbox;
+	modelBbox.Transform(bbox, entities[sector.instanceIndices.front()].transformation.createWorldMatrix());
 	for (auto instanceIdx : sector.instanceIndices)
-		volume.add(entities[instanceIdx].transformation.position);
+	{
+		BoundingBox instanceBbox;
+		modelBbox.Transform(instanceBbox, entities[instanceIdx].transformation.createWorldMatrix());
+		BoundingBox::CreateMerged(bbox, bbox, instanceBbox);
+	}
 
-	auto bbox = volume.createBbox();
-	bbox.Center += first.orientation * modelBbox.Center;
-	bbox.Extents += modelBbox.Extents;
 	sector.entity->setPosition(bbox.Center);
 	bbox.Center = {};
 	sector.entity->setBoundingBox(bbox);
+	sector.entity->updateWorldMatrix();
 }
 
 void InstanceGroup::createHeightmap(

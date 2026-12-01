@@ -56,9 +56,12 @@ void BoundingBoxDraw::renderAxisAligned(ID3D12GraphicsCommandList* commandList, 
 
 void BoundingBoxDraw::renderObjectAligned(ID3D12GraphicsCommandList* commandList, ShaderConstantsProvider& constants, RenderEntity* entity)
 {
-	{
-		auto bbox = entity->getBoundingBox();
+	renderObjectAligned(commandList, constants, entity->getBoundingBox(), entity->getTransformation());
+}
 
+void BoundingBoxDraw::renderObjectAligned(ID3D12GraphicsCommandList* commandList, ShaderConstantsProvider& constants, const BoundingBox& bbox, const ObjectTransformation& transformation)
+{
+	{
 		Vector3 scale = bbox.Extents * 2;
 
 		constexpr float boundsOffsetAdd = 0.1f; //10%
@@ -69,7 +72,7 @@ void BoundingBoxDraw::renderObjectAligned(ID3D12GraphicsCommandList* commandList
 		minScale = std::min(minScale, 1.f);
 		scale += Vector3(minScale) * boundsOffsetAdd * 2;
 
-		Vector3 boxPosition = entity->getPosition();
+		Vector3 boxPosition = transformation.position;
 
 		Vector3 positionOffset{};
 		positionOffset.y -= (bbox.Extents.y - bbox.Center.y) + minScale * boundsOffsetAdd; //box model has center at bottom
@@ -81,7 +84,7 @@ void BoundingBoxDraw::renderObjectAligned(ID3D12GraphicsCommandList* commandList
 			XMMATRIX scaleM = XMMatrixScaling(scale.x, scale.y, scale.z);
 
 			XMFLOAT4X4 worldMatrix;
-			XMStoreFloat4x4(&worldMatrix, XMMatrixTranspose(XMMatrixMultiply(XMMatrixMultiply(scaleM, translationM), entity->getWorldMatrix())));
+			XMStoreFloat4x4(&worldMatrix, XMMatrixTranspose(XMMatrixMultiply(XMMatrixMultiply(scaleM, translationM), transformation.createWorldMatrix())));
 			material->SetParameter(ResourcesInfo::AutoParam::WORLD_MATRIX, &worldMatrix._11, sizeof(worldMatrix) / sizeof(float));
 
 		}

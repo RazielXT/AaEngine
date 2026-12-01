@@ -13,6 +13,7 @@ public:
 	virtual ObjectTransformation getTransformation(ObjectId id) const = 0;
 	virtual void setTransformation(ObjectId id, const ObjectTransformation& transformation) = 0;
 	virtual Vector3 getCenterPosition(ObjectId id) const = 0;
+	virtual BoundingBox getBoundingBox(ObjectId id) const = 0;
 };
 
 struct SceneObject
@@ -28,6 +29,7 @@ struct SceneObject
 	void setTransformation(const ObjectTransformation&);
 
 	Vector3 getCenterPosition() const;
+	BoundingBox getBoundingBox() const;
 
 	std::string getName() const;
 };

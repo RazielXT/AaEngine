@@ -5,6 +5,7 @@
 #include "Resources/Shader/ShaderConstantsProvider.h"
 #include <utility>
 #include <array>
+#include <optional>
 
 class VertexBufferModel;
 struct InstanceGroup;
@@ -61,6 +62,9 @@ struct EntityGeometry
 
 	D3D12_GPU_VIRTUAL_ADDRESS geometryCustomBuffer{};
 	D3D12_GPU_VIRTUAL_ADDRESS geometryRedirectBuffer{};
+
+	std::optional<UINT> instanceIdsHeapIndex;
+	UINT instanceIdsOffset{};
 
 	void* source{};
 

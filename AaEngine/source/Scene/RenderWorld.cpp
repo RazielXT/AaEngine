@@ -270,3 +270,8 @@ std::string SceneObject::getName() const
 {
 	return std::format("{:08X}", id.value);
 }
+
+BoundingBox SceneObject::getBoundingBox() const
+{
+	return provider ? provider->getBoundingBox(id) : entity->getBoundingBox();
+}

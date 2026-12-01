@@ -238,6 +238,9 @@ void ApplicationCore::loadScene()
 		water.initializeGpuResources(renderSystem, resources, batch);
 		terrain.initialize(renderSystem, resources, batch, renderWorld);
 
+		ECS::Entity environment = entityRenderManager.create("Environment", {});
+		instancingSystem.attach("Instancing", environment);
+
 		auto sphereModel = resources.models.getCoreModel("sphere.mesh");
 		auto sphereMaterial = resources.materials.getMaterial("ConcreteSphereInstanced", batch);
 		HeightmapInstanceGroupDescription sphereGroup;
@@ -259,17 +262,31 @@ void ApplicationCore::loadScene()
 		sphereGroup.instanceBounds.Extents.y *= spherePlacement.maxScale;
 		sphereGroup.instanceBounds.Extents.z *= spherePlacement.maxScale;
 		sphereGroup.placement = CreateSlopePlacementShader(spherePlacement);
-		instancing.buildHeightmap(renderWorld, sphereGroup, terrain);
+		instancingSystem.buildHeightmap("Terrain spheres", sphereGroup, terrain);
+
+		InstanceGroupDescription cpuSphereGroup;
+		cpuSphereGroup.material = sphereMaterial;
+		cpuSphereGroup.model = sphereModel;
+		cpuSphereGroup.sectorWorldSize = 16.0f;
+		for (UINT row = 0; row < 2; row++)
+		{
+			for (UINT column = 0; column < 3; column++)
+			{
+				ObjectTransformation transformation;
+				transformation.position = { -6.0f + column * 6.0f, 8.0f, -12.0f + row * 6.0f };
+				transformation.scale = Vector3(1.0f + column * 0.5f);
+				cpuSphereGroup.objects.push_back(transformation);
+			}
+		}
+		instancingSystem.build("CPU spheres", cpuSphereGroup);
 
 		vegetation.createChunks(renderWorld, renderSystem, resources, batch, terrain);
 		grass.createChunks(renderWorld, renderSystem, resources, batch, terrain);
 		water.initializeTarget(terrain.getHeightmap({ 0,0 }), renderWorld, { terrain.params.tileSize, terrain.params.tileSize }, terrain.getHeightmapPosition({ 0,0 }));
 
-		ECS::Entity environment = entityRenderManager.create("Environment", {});
 		terrainSystem.attach("Terrain", environment);
 		vegetationSystem.attach("Vegetation", environment);
 		grassSystem.attach("Grass", environment);
-		instancingSystem.attach("Instancing", environment);
 		waterSystem.attach("Water", environment);
 		initializeSplineConstructionPreview(batch);
 	}

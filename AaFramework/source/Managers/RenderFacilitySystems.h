@@ -10,6 +10,8 @@ class ProgressiveTerrain;
 class Vegetation;
 class Grass;
 class InstancingManager;
+struct InstanceGroupDescription;
+struct HeightmapInstanceGroupDescription;
 
 class TerrainSystem
 {
@@ -98,8 +100,11 @@ public:
 
 	ECS::Entity attach(std::string name = "Instancing", ECS::Entity parent = {});
 	void detach();
+	ECS::Entity build(std::string name, const InstanceGroupDescription& description);
+	ECS::Entity buildHeightmap(std::string name, const HeightmapInstanceGroupDescription& description, const ProgressiveTerrain& terrain);
 
 private:
+	ECS::Entity createGroup(std::string name, UINT groupId);
 	void activate(ECS::Entity entity, ECS::InstancingComponent& component);
 	void deactivate();
 	void apply(ECS::InstancingComponent& component);
@@ -109,6 +114,7 @@ private:
 	RenderWorld& renderWorld;
 	RenderServices& renderServices;
 	InstancingManager& instancing;
+	uint64_t transformChangedSubscription{};
 	ECS::Entity entity;
 	uint64_t addedSubscription{};
 	uint64_t removedSubscription{};

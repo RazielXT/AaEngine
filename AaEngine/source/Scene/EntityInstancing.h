@@ -103,10 +103,12 @@ public:
 	std::vector<RenderEntity*> getRenderEntities() const;
 
 	InstanceGroup* getGroup(UINT) const;
+	const std::map<UINT, std::unique_ptr<InstanceGroup>>& getGroups() const { return groups; }
 	RenderEntity* getEntity(ObjectId id) const override;
 	ObjectTransformation getTransformation(ObjectId id) const override;
 	void setTransformation(ObjectId id, const ObjectTransformation& transformation) override;
 	Vector3 getCenterPosition(ObjectId id) const override;
+	BoundingBox getBoundingBox(ObjectId id) const override;
 
 	void updateEntity(ObjectId, const ObjectTransformation&);
 
@@ -120,6 +122,7 @@ private:
 		ObjectTransformation transform;
 	};
 	std::vector<ScheduledUpdate> updates;
+	std::vector<ComPtr<ID3D12Resource>> retiredInstanceBuffers[FrameCount];
 
 	RenderSystem* renderSystem{};
 	GraphicsResources* resources{};

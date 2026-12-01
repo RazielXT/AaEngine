@@ -3,12 +3,13 @@
 
 float4x4 WorldMatrix;
 float4x4 ViewProjectionMatrix;
+uint EntityId;
 
 #ifdef INSTANCED
 uint ResIdIdsBuffer;
+uint HasInstanceIds;
+uint InstanceIdsOffset;
 StructuredBuffer<float4x4> InstancingBuffer : register(t0);
-#else
-uint EntityId;
 #endif
 
 struct VS_INPUT
@@ -29,7 +30,7 @@ struct VS_OUTPUT
     float4 normal : TEXCOORD2;
 	float4 worldPosition : TEXCOORD1;
 #ifdef INSTANCED
-	uint entityId : TEXCOORD0;
+	nointerpolation uint entityId : TEXCOORD0;
 #endif
 };
 
@@ -40,9 +41,13 @@ VS_OUTPUT VSMain(VS_INPUT Input)
 #ifdef INSTANCED
 	Output.worldPosition = mul(Input.position, InstancingBuffer[Input.instanceID]);
 	
-	StructuredBuffer<uint> idsBuffer = ResourceDescriptorHeap[ResIdIdsBuffer];
-	Output.entityId = idsBuffer[Input.instanceID];
-	Output.normal = Input.normal;
+	Output.entityId = EntityId;
+	if (HasInstanceIds)
+	{
+		StructuredBuffer<uint> idsBuffer = ResourceDescriptorHeap[ResIdIdsBuffer];
+		Output.entityId = idsBuffer[InstanceIdsOffset + Input.instanceID];
+	}
+	Output.normal = float4(normalize(mul(Input.normal.xyz, (float3x3)InstancingBuffer[Input.instanceID])), 0);
 #elif defined(SKINNED)
 	float4x4 skin = GetSkinMatrix(Input.boneIndices, Input.boneWeights);
 	Output.worldPosition = mul(mul(Input.position, skin), WorldMatrix);

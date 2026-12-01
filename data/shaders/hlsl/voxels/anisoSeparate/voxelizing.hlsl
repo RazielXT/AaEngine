@@ -81,18 +81,31 @@ GS_Input VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	return result;
 }
 #else
+#ifdef INSTANCED
+StructuredBuffer<float4x4> InstancingBuffer : register(t0);
+#endif
+
 struct VS_Input
 {
 	float4 p : POSITION;
 	float3 normal : NORMAL;
 	float2 uv : TEXCOORD0;
+#ifdef INSTANCED
+	uint instanceID : SV_InstanceID;
+#endif
 };
 
 GS_Input VSMain(VS_Input vin)
 {
 	GS_Input o;
+#ifdef INSTANCED
+	float4x4 world = InstancingBuffer[vin.instanceID];
+	o.wp = mul(vin.p, world).xyz;
+	o.normal = mul(vin.normal, (float3x3)world);
+#else
 	o.wp = mul(vin.p, WorldMatrix).xyz;
 	o.normal  = mul(vin.normal, (float3x3)WorldMatrix);
+#endif
 	o.uv = vin.uv;
 
 	return o;

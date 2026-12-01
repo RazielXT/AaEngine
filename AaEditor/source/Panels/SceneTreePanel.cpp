@@ -104,7 +104,9 @@ void SceneTreePanel::drawNode(ECS::Entity entity, ImGuiTextFilter& filter, ECS::
 
 	if (ImGui::BeginPopupContextItem())
 	{
-		if (ImGui::MenuItem("Delete"))
+		const bool instanceItem = app.scene.HasComponent<ECS::InstanceComponent>(entity)
+			|| app.scene.HasComponent<ECS::InstanceGroupComponent>(entity);
+		if (ImGui::MenuItem("Delete", nullptr, false, !instanceItem))
 		{
 			selection.removeNode(entity);
 			selection.clear();
@@ -159,7 +161,7 @@ void SceneTreePanel::drawRenderNode(const SceneGraphNode& node, ImGuiTextFilter&
 
 	if (ImGui::BeginPopupContextItem())
 	{
-		if (ImGui::MenuItem("Delete"))
+		if (ImGui::MenuItem("Delete", nullptr, false, node.id.getObjectType() != ObjectType::Instanced))
 		{
 			removeRenderNode(node);
 			selection.clear();

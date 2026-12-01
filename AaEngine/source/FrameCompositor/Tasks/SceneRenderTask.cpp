@@ -348,9 +348,9 @@ void SceneRenderTask::renderEditor(CompositorPass& pass, CommandsData& cmd)
 
 		for (auto selectedId : picker.active)
 		{
-			if (auto selectedEntity = renderWorld.getEntity(selectedId))
+			if (auto selected = renderWorld.getObject(selectedId))
 			{
-				bboxDraw.renderObjectAligned(cmd.commandList, constants, selectedEntity);
+				bboxDraw.renderObjectAligned(cmd.commandList, constants, selected.getBoundingBox(), selected.getTransformation());
 			}
 		}
 	}

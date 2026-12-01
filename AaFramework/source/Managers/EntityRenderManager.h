@@ -21,6 +21,7 @@ public:
 		ECS::RenderBindingOwnership ownership = ECS::RenderBindingOwnership::External,
 		bool syncTransform = true);
 	void unbindRenderObject(ObjectId objectId);
+	void bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, ObjectId objectId, std::string role);
 
 	ECS::Entity getEntity(ObjectId objectId) const;
 	ObjectId getObjectId(ECS::Entity entity) const;
@@ -29,6 +30,8 @@ public:
 	void initializeTransformation(ECS::Entity entity, const ObjectTransformation& transformation);
 
 private:
+	void bindRenderObject(ECS::Entity owner, RenderEntity& renderEntity, ObjectId objectId,
+		std::string role, ECS::RenderBindingOwnership ownership, bool syncTransform);
 	void addRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);
 	void removeRenderEntities(ECS::Entity entity, ECS::EntityRenderInfoComponent& runtime);
 	void rebuildRenderEntity(ECS::Entity entity, ECS::RenderComponent& component);

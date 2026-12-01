@@ -1,6 +1,7 @@
 #include "EditorSelection.h"
 #include "Editor/EntityPicker.h"
 #include "ApplicationCore.h"
+#include "Utils/Logger.h"
 
 EditorSelection::EditorSelection(ApplicationCore& a) : app(a)
 {
@@ -79,7 +80,15 @@ void EditorSelection::remove()
 	for (const auto& entry : selected)
 	{
 		if (isEcsEntity(entry))
-			removeNode(entry.entity);
+		{
+			if (app.scene.HasComponent<ECS::InstanceComponent>(entry.entity)
+				|| app.scene.HasComponent<ECS::InstanceGroupComponent>(entry.entity))
+				Logger::logWarning("Deleting individual instances or instance groups is not supported");
+			else
+				removeNode(entry.entity);
+		}
+		else if (entry.legacyObjectId.getObjectType() == ObjectType::Instanced)
+			Logger::logWarning("Deleting individual instances is not supported");
 		else
 			app.renderWorld.removeEntity(entry.legacyObjectId);
 	}

@@ -15,6 +15,7 @@ struct BoundingBoxDraw
 	void renderAxisAligned(ID3D12GraphicsCommandList* commandList, ShaderConstantsProvider& constants, RenderEntity* entity);
 
 	void renderObjectAligned(ID3D12GraphicsCommandList* commandList, ShaderConstantsProvider& constants, RenderEntity* entity);
+	void renderObjectAligned(ID3D12GraphicsCommandList* commandList, ShaderConstantsProvider& constants, const BoundingBox&, const ObjectTransformation&);
 
 private:
 

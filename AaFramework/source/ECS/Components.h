@@ -101,6 +101,17 @@ namespace ECS
 		bool updating = true;
 	};
 
+	struct InstanceGroupComponent
+	{
+		UINT groupId{};
+		bool heightmapPlaced{};
+	};
+
+	struct InstanceComponent
+	{
+		ObjectId objectId;
+	};
+
 	// Changing the clip cross-fades to it; an empty clip fades out to the bind pose.
 	struct AnimationComponent
 	{

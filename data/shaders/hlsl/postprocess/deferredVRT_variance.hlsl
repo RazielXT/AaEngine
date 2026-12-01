@@ -59,8 +59,10 @@ float PSMain(VS_OUTPUT input) : SV_TARGET
 	float2 moments = weightedMoments / totalWeight;
 	float sampleVariance = max(moments.y - moments.x * moments.x, 0.0f);
 
-	// Variance of the history mean shrinks with the number of accumulated frames
-	float meanStddev = sqrt(sampleVariance / HistorySampleCount(age));
+	// Variance of the history mean shrinks with the number of independent frames accumulated
+	// (ReSTIR reuse makes consecutive frames correlated, so they count less)
+	float independentSamples = max(HistorySampleCount(age) / HistoryCorrelationFrames(age), 1.0f);
+	float meanStddev = sqrt(sampleVariance / independentSamples);
 
 	return meanStddev / max(moments.x, LuminanceFloor);
 }

@@ -35,27 +35,7 @@ compositor VGI
 		out vgiLinearDepthDownsample2
 	}
 
-#if VGI_PS
-	pass DeferredVRT
-	{
-		material DeferredVRT
-		after VoxelScene.Voxelize
-
-		in sceneTexture:Normal
-		in sceneTexture:Depth
-		out vgiLowRaw
-	}
-#else
-	task DeferredVRT.Compute (compute_shader)
-	{
-		after VoxelScene.Voxelize
-
-		in sceneTexture:Normal
-		in sceneTexture:Depth
-		out vgiLowRaw
-	}
-#endif
-
+	// History validity (age) is computed before tracing, ReSTIR temporal reuse depends on it
 	pass DeferredVRT_AgeUpdate
 	{
 		material DeferredVRT_AgeUpdate
@@ -73,6 +53,31 @@ compositor VGI
 		in vgiAge
 		out vgiAgePrev
 	}
+
+#if VGI_PS
+	pass DeferredVRT
+	{
+		material DeferredVRT
+		after VoxelScene.Voxelize
+
+		in sceneTexture:Normal
+		in sceneTexture:Depth
+		out vgiLowRaw
+	}
+#else
+	task DeferredVRT.Compute (compute_shader)
+	{
+		after VoxelScene.Voxelize
+
+		in sceneTexture:Normal
+		in sceneTexture:Depth
+		in motionVectors
+		in vgiAge
+		in vgiDepthPrev
+		in vgiNormalPrev
+		out vgiLowRaw
+	}
+#endif
 
 	// History accumulates raw (unblurred) rays as a running mean, plus luminance moments
 	pass DeferredVRT_Accumulation

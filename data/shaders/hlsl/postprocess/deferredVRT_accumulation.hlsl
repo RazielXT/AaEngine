@@ -22,6 +22,9 @@ static const float TapAcceptance = 0.1f;
 // Firefly clamp: once history has enough frames for a reliable per-frame variance, the current
 // frame luminance is limited to mean + FireflySigma * stddev. Moments keep the unclamped value
 // so the clamp threshold stays honest and adapts to real lighting changes.
+// Not used with ReSTIR: its output is already outlier-resistant and per-frame variance is low,
+// so the clamp would clip legitimately bright reused samples and darken converged pixels.
+#define FIREFLY_CLAMP !VRT_RESTIR
 static const float FireflyMinAge = 4.0f;
 static const float FireflySigma = 3.0f;
 
@@ -122,7 +125,7 @@ PSOutput PSMain(VS_OUTPUT input)
 	if (historyWeight <= 1e-5f)
 		return output;
 
-	if (age >= FireflyMinAge)
+	if (FIREFLY_CLAMP && age >= FireflyMinAge)
 	{
 		float stddev = sqrt(max(historyMoments.y - historyMoments.x * historyMoments.x, 0.0f));
 		float maxLuminance = historyMoments.x + FireflySigma * stddev;

@@ -53,7 +53,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 	{
 		if (IsLastCascade)
 		{
-			RayResults[pixelIndex].radianceOcclusion = DeferredVrtMissResult(ray.rayDirection);
+			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
 			return;
 		}
 		bKeepTracing = false; // Needs to stream to next cascade immediately
@@ -83,13 +83,13 @@ void main(uint3 DTid : SV_DispatchThreadID)
 				facePosX, faceNegX, facePosY, faceNegY, facePosZ, faceNegZ,
 				traceResult.hitAxis);
 
-			RayResults[pixelIndex].radianceOcclusion = DeferredVrtHitResult(blendedColor);
+			RayResults[pixelIndex] = DeferredVrtHitResult(blendedColor, traceResult.exitWorldPos, CascadeIndex, DeferredVrtHitFace(traceResult.hitAxis, ray.rayDirection));
 			return;
 		}
 
 		if (IsLastCascade)
 		{
-			RayResults[pixelIndex].radianceOcclusion = DeferredVrtMissResult(ray.rayDirection);
+			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
 			return;
 		}
 

@@ -69,13 +69,51 @@ public:
 	struct DispatchParams
 	{
 		XMUINT2 ViewportSize;
+		UINT RayIndex;
+		UINT FrameCounter;
+	};
+
+	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, ID3D12Resource* rayResults, ID3D12Resource* accumulatedResults, ID3D12Resource* reservoirs);
+};
+
+class DeferredVrtRestirTemporalCS : public ComputeShader
+{
+public:
+	struct DispatchParams
+	{
+		Matrix InvViewProjectionMatrix;
+		XMUINT2 ViewportSize;
+		UINT TexIdNormal;
+		UINT TexIdDepth;
+		UINT TexIdMotion;
+		UINT TexIdAge;
 		UINT ResIdOutput;
 		UINT RayCount;
-		UINT IsLastRay;
+		UINT FrameCounter;
+		UINT HistoryValid;
+		UINT TexIdDepthPrev;
+		UINT TexIdNormalPrev;
+	};
+
+	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS voxelInfo, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, ID3D12Resource* reservoirs, ID3D12Resource* prevReservoirs, ID3D12Resource* accumulatedResults);
+};
+
+class DeferredVrtRestirSpatialCS : public ComputeShader
+{
+public:
+	struct DispatchParams
+	{
+		Matrix InvViewProjectionMatrix;
+		XMUINT2 ViewportSize;
+		UINT TexIdNormal;
+		UINT TexIdDepth;
+		UINT ResIdOutput;
+		UINT RayCount;
+		UINT FrameCounter;
 		UINT Padding0;
 	};
 
-	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, ID3D12Resource* rayResults, ID3D12Resource* accumulatedResults);
+	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, ID3D12Resource* reservoirs, ID3D12Resource* accumulatedResults);
 };
 
 class DeferredVrtResetAccumulationCS : public ComputeShader

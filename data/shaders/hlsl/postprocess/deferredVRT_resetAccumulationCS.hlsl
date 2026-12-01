@@ -7,7 +7,7 @@ cbuffer CB0 : register(b0)
 	uint Padding1;
 };
 
-RWStructuredBuffer<DeferredVrtRayResult> AccumulatedResults : register(u0);
+RWStructuredBuffer<DeferredVrtAccumulatedResult> AccumulatedResults : register(u0);
 
 [numthreads(8, 8, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)

@@ -32,7 +32,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 
 	if (all(worldNormal == float3(0, 0, 0)))
 	{
-		RayResults[pixelIndex].radianceOcclusion = float4(0, 0, 0, 1);
+		RayResults[pixelIndex] = DeferredVrtBackgroundResult();
 		return;
 	}
 

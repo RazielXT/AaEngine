@@ -1,13 +1,10 @@
-#include "deferredVRT_computeCommon.hlsl"
-#include "hlsl/sky/SkyColor.hlsl"
+#include "deferredVRT_restirCommon.hlsl"
 
 cbuffer CB0 : register(b0)
 {
 	uint2 ViewportSize;
-	uint ResIdOutput;
-	uint RayCount;
-	uint IsLastRay;
-	uint Padding0;
+	uint RayIndex;
+	uint FrameCounter;
 };
 
 cbuffer SkyParamsBuffer : register(b1)
@@ -18,16 +15,8 @@ cbuffer SkyParamsBuffer : register(b1)
 SamplerState LinearSampler : register(s0);
 
 StructuredBuffer<DeferredVrtRayResult> RayResults : register(t0);
-RWStructuredBuffer<DeferredVrtRayResult> AccumulatedResults : register(u0);
-
-float3 SkyColor(float3 dir)
-{
-	float3 sky = getSkyColor(dir, Sky, LinearSampler);
-
-	float t = saturate(dir.y * 0.75 + 0.25);
-	float3 bottomColor = float3(0.1, 0.15, 0.2);
-	return lerp(bottomColor, sky, 1 - t) * 0.3f;
-}
+RWStructuredBuffer<DeferredVrtAccumulatedResult> AccumulatedResults : register(u0);
+RWStructuredBuffer<DeferredVrtReservoir> Reservoirs : register(u1);
 
 [numthreads(8, 8, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
@@ -37,15 +26,34 @@ void main(uint3 DTid : SV_DispatchThreadID)
 		return;
 
 	uint pixelIndex = PixelIndex(pixel, ViewportSize);
-	float4 pixelResult = RayResults[pixelIndex].radianceOcclusion;
-	pixelResult.rgb = lerp(SkyColor(pixelResult.rgb), pixelResult.rgb, pixelResult.a);
+	DeferredVrtRayResult rayResult = RayResults[pixelIndex];
+	bool background = rayResult.hitInfo == DEFERRED_VRT_BACKGROUND;
+	bool hit = rayResult.radianceOcclusion.a > 0.0f && !background;
 
-	float4 accumulated = AccumulatedResults[pixelIndex].radianceOcclusion + pixelResult;
-	AccumulatedResults[pixelIndex].radianceOcclusion = accumulated;
+	float3 radiance = hit ? rayResult.radianceOcclusion.rgb : 0;
+	if (!hit && !background)
+		radiance = DeferredVrtSkyRadiance(rayResult.radianceOcclusion.rgb, Sky, LinearSampler);
 
-	if (IsLastRay)
+	// Plain average, used for occlusion (and as reference output when ReSTIR is disabled)
+	AccumulatedResults[pixelIndex].radianceOcclusion += float4(radiance, rayResult.radianceOcclusion.a);
+
+	DeferredVrtReservoir reservoir = DeferredVrtEmptyReservoir();
+	if (RayIndex > 0)
+		reservoir = Reservoirs[pixelIndex];
+
+	if (!background)
 	{
-		RWTexture2D<float4> Output = ResourceDescriptorHeap[ResIdOutput];
-		Output[pixel] = accumulated / float(max(1u, RayCount));
+		// RIS weight p^/p = luminance * cos / (cos / PI); the cosine cancels exactly for cosine-weighted rays
+		float weight = DeferredVrtPi * RestirLuminance(radiance);
+
+		if (RestirStream(reservoir, weight, RestirRandom(pixel, FrameCounter, RayIndex)))
+		{
+			reservoir.samplePos = hit ? rayResult.hitPosition : rayResult.radianceOcclusion.rgb;
+			reservoir.sampleInfo = hit ? rayResult.hitInfo : DEFERRED_VRT_SAMPLE_SKY;
+			reservoir.packedRadiance = PackRadianceHalf3(radiance);
+		}
+		reservoir.M += 1.0f;
 	}
+
+	Reservoirs[pixelIndex] = reservoir;
 }

@@ -73,7 +73,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 	if (any(localUV < 0.0f) || any(localUV > 1.0f))
 	{
 		if (IsLastCascade)
-			RayResults[pixelIndex].radianceOcclusion = DeferredVrtMissResult(ray.rayDirection);
+			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
 		else
 			EnqueueBypassRay(ray);
 		return;
@@ -90,7 +90,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 
 	if (IsLastCascade)
 	{
-		RayResults[pixelIndex].radianceOcclusion = DeferredVrtMissResult(ray.rayDirection);
+		RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
 		return;
 	}
 

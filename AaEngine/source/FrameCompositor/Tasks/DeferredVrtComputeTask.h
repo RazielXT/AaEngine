@@ -28,11 +28,22 @@ private:
 	struct RayResult
 	{
 		Vector4 radianceOcclusion;
+		Vector3 hitPosition;
+		UINT hitInfo;
 	};
 
 	struct AccumulatedResult
 	{
 		Vector4 radianceOcclusion;
+	};
+
+	struct Reservoir
+	{
+		Vector3 samplePos;
+		UINT sampleInfo;
+		UINT packedRadiance[2];
+		float W;
+		float M;
 	};
 
 	DeferredVrtResetQueueCS resetQueueCS;
@@ -41,20 +52,29 @@ private:
 	DeferredVrtCoarseTraceRayCS coarseTraceRayCS;
 	DeferredVrtTraceRayCS traceRayCS;
 	DeferredVrtCollectRaysCS collectRaysCS;
+	DeferredVrtRestirTemporalCS restirTemporalCS;
+	DeferredVrtRestirSpatialCS restirSpatialCS;
 
 	ComPtr<ID3D12Resource> rayQueues[3];
 	ComPtr<ID3D12Resource> queueState;
 	ComPtr<ID3D12Resource> dispatchArgs[3];
 	ComPtr<ID3D12Resource> rayResults;
 	ComPtr<ID3D12Resource> accumulatedResults;
+	ComPtr<ID3D12Resource> reservoirs[2];
 	ComPtr<ID3D12CommandSignature> dispatchCommandSignature;
 
 	CbufferView sceneVoxelInfo;
 	TextureStatePair normal;
 	TextureStatePair depth;
+	TextureStatePair motion;
+	TextureStatePair age;
+	TextureStatePair depthPrev;
+	TextureStatePair normalPrev;
 	TextureStatePair output;
 	UINT maxRays = 0;
 	UINT blueNoiseTexId = 0;
+	UINT reservoirIndex = 0;
+	bool reservoirHistoryValid = false;
 	bool buffersNeedInitialTransition = false;
 
 	void loadBlueNoise();

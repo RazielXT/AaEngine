@@ -49,7 +49,7 @@ void SidePanel::draw(Camera& camera)
 	if (ImGui::CollapsingHeader("Scene State"))
 	{
 		static char statePath[512] = "./editor-state.xml";
-		ImGui::InputText("File", statePath, std::size(statePath), ImGuiInputTextFlags_ReadOnly);
+		ImGui::InputText("File", statePath, std::size(statePath));
 		if (ImGui::Button("Save"))
 			SceneState::save(statePath, app, camera, sceneEnvironment);
 		ImGui::SameLine();

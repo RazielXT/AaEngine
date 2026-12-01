@@ -23,6 +23,9 @@
     <Filter Include="Source Files\ECS">
       <UniqueIdentifier>{aba07fc9-201e-4f7e-afec-9390a3f19904}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Utils">
+      <UniqueIdentifier>{74d6cf74-63f8-4e77-8354-e84b08c792fa}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="source\CameraHandler.cpp">
@@ -99,6 +102,9 @@
     </ClCompile>
     <ClCompile Include="source\Physics\Render\ModelBatch.cpp">
       <Filter>Source Files\Physics\Render</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Utils\InitWorkingDirectory.cpp">
+      <Filter>Source Files\Utils</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -197,6 +203,9 @@
     </ClInclude>
     <ClInclude Include="source\ECS\Scene.h">
       <Filter>Source Files\ECS</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Utils\InitWorkingDirectory.h">
+      <Filter>Source Files\Utils</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

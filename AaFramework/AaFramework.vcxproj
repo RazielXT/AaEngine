@@ -107,6 +107,7 @@
     <ClCompile Include="source\SceneParser.cpp" />
     <ClCompile Include="source\SceneState.cpp" />
     <ClCompile Include="source\PrefabLoader.cpp" />
+    <ClCompile Include="source\Utils\InitWorkingDirectory.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="source\CameraHandler.h" />
@@ -141,6 +142,7 @@
     <ClInclude Include="source\SceneParser.h" />
     <ClInclude Include="source\SceneState.h" />
     <ClInclude Include="source\PrefabLoader.h" />
+    <ClInclude Include="source\Utils\InitWorkingDirectory.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

@@ -39,7 +39,7 @@ void Editor::initializeUi(const TargetWindow& v)
 	config.MergeMode = true;
 	config.PixelSnapH = true;
 	const ImWchar icon_ranges[] = { ICON_MIN_FA, ICON_MAX_FA, 0 };
-	io.Fonts->AddFontFromFileTTF(R"(../data/editor/fonts/Font Awesome 7 Free-Solid-900.otf)", 16.0f * scaling, &config, icon_ranges);
+	io.Fonts->AddFontFromFileTTF(R"(data/editor/fonts/Font Awesome 7 Free-Solid-900.otf)", 16.0f * scaling, &config, icon_ranges);
 
 	{
 		D3D12_DESCRIPTOR_HEAP_DESC desc = {};

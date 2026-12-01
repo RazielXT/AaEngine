@@ -25,6 +25,7 @@
 
 #include <memory>
 #include <vector>
+#include "Utils/InitWorkingDirectory.h"
 
 class SplineConstruction;
 
@@ -60,6 +61,8 @@ public:
 
 	void loadScene();
 	void updateEnvironment(const SceneState::Environment& environment);
+
+	InitWorkingDirectory init;
 
 	RenderSystem renderSystem;
 	GraphicsResources resources;

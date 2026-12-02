@@ -15,6 +15,12 @@ void FirstPersonCamera::activate(TargetViewport& viewport)
 	CameraHandler::activate(viewport);
 }
 
+void FirstPersonCamera::deactivate(TargetViewport& viewport)
+{
+	applyFov(baseFov);
+	CameraHandler::deactivate(viewport);
+}
+
 void FirstPersonCamera::setTarget(MovableBody* body)
 {
 	target = body;
@@ -28,20 +34,57 @@ Vector3 FirstPersonCamera::getForwardDirection() const
 	return Vector3(sinYaw, 0, cosYaw);
 }
 
+Vector3 FirstPersonCamera::getLookDirection() const
+{
+	float cosP = cosf(pitch);
+	return Vector3(sinf(yaw) * cosP, sinf(pitch), cosf(yaw) * cosP);
+}
+
+void FirstPersonCamera::turn(float angle, float duration)
+{
+	turnRemaining = angle;
+	turnRate = duration > 0 ? fabs(angle) / duration : FLT_MAX;
+}
+
+void FirstPersonCamera::applyFov(float fov)
+{
+	if (fabs(fov - currentFov) < 0.01f)
+		return;
+
+	auto& params = camera.getParams();
+	camera.setPerspectiveCamera(fov, params.aspectRatio, params.nearZ, params.farZ);
+	currentFov = fov;
+}
+
+void FirstPersonCamera::onViewportResize(UINT width, UINT height)
+{
+	CameraHandler::onViewportResize(width, height);
+	currentFov = 0; // force reapply
+}
+
 void FirstPersonCamera::update(float time)
 {
+	if (turnRemaining != 0)
+	{
+		float step = std::min(fabs(turnRemaining), turnRate * time);
+		step = turnRemaining > 0 ? step : -step;
+		yaw += step;
+		turnRemaining -= step;
+		if (fabs(turnRemaining) < 1e-4f)
+			turnRemaining = 0;
+	}
+
 	if (!target)
 		return;
 
-	// Build look direction from yaw and pitch
-	float cosP = cosf(pitch);
-	Vector3 lookDir(sinf(yaw) * cosP, sinf(pitch), cosf(yaw) * cosP);
-	lookDir.Normalize();
+	applyFov(baseFov + (hasEffects ? effects.fovOffset : 0.f));
 
 	Vector3 bodyPos = target->getPosition();
 
 	if (thirdPerson)
 	{
+		Vector3 lookDir = getLookDirection();
+
 		// Camera behind and above the player
 		Vector3 forward = getForwardDirection();
 		Vector3 right = Vector3::Up.Cross(forward);
@@ -61,11 +104,33 @@ void FirstPersonCamera::update(float time)
 	}
 	else
 	{
+		float totalPitch = pitch;
+		float roll = 0;
 		Vector3 eyePos = bodyPos;
-		eyePos.y += eyeHeight;
+
+		if (hasEffects)
+		{
+			totalPitch += effects.pitch;
+			roll = effects.roll;
+			eyePos += effects.offset;
+			eyePos.y += effects.eyeHeight;
+		}
+		else
+			eyePos.y += eyeHeight;
+
+		float cosP = cosf(totalPitch);
+		Vector3 lookDir(sinf(yaw) * cosP, sinf(totalPitch), cosf(yaw) * cosP);
+		lookDir.Normalize();
+
+		// Look direction is built with fixed world up, when looking "over the top" view is upside down
+		if (cosP < 0)
+			roll += XM_PI;
 
 		camera.setPosition(eyePos);
 		camera.lookAt(eyePos + lookDir);
+
+		if (roll != 0)
+			camera.roll(roll);
 	}
 }
 

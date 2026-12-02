@@ -15,6 +15,7 @@ public:
 	void update(float time) override;
 
 	void activate(TargetViewport&) override;
+	void deactivate(TargetViewport&) override;
 
 	void setTarget(MovableBody* body);
 
@@ -25,9 +26,25 @@ public:
 	float getYaw() const { return yaw; }
 	float getPitch() const { return pitch; }
 	Vector3 getForwardDirection() const;
+	Vector3 getLookDirection() const;
 
-	// Eye height offset above the body position
+	// Procedural view effects driven by the controlled body (first person only, except fov)
+	struct ViewEffects
+	{
+		float eyeHeight = 1.7f;	// above body position
+		Vector3 offset;			// additional world offset (bob, landing dip)
+		float pitch = 0;		// added to look pitch, can exceed +-90 degrees (e.g. roll animation)
+		float roll = 0;
+		float fovOffset = 0;
+	};
+	void setViewEffects(const ViewEffects& e) { effects = e; hasEffects = true; }
+
+	// Smoothly rotate yaw by angle over duration
+	void turn(float angle, float duration);
+
+	// Default eye height offset above the body position, when no effects are set
 	float eyeHeight = 1.7f;
+	float baseFov = 70.f;
 
 	// Third person offset (0 = first person, negative = behind)
 	bool thirdPerson = false;
@@ -41,6 +58,16 @@ private:
 	float yaw{};
 	float pitch{};
 	float sensitivity = 0.003f;
+
+	ViewEffects effects;
+	bool hasEffects{};
+
+	float turnRemaining{};
+	float turnRate{};
+
+	float currentFov{};
+	void applyFov(float fov);
+	void onViewportResize(UINT width, UINT height) override;
 
 	static constexpr float maxPitch = 1.4f; // ~80 degrees
 };

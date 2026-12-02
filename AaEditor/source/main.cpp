@@ -75,18 +75,18 @@ public:
 				handleModeChange();
 				updateDebugState();
 
-				if (motorcycle)
-					motorcycle->update(timeSinceLastFrame);
-
-				if (playerBody)
-					playerBody->update(timeSinceLastFrame, camera);
-
-				app.physicsMgr.update(timeSinceLastFrame);
-
 				if (isPlayMode())
 					InputHandler::consumeInput(*this);
 				else
 					editorUi.isRendererActive() ? InputHandler::consumeInput(*this) : InputHandler::clearInput();
+
+				if (motorcycle)
+					motorcycle->update(timeSinceLastFrame);
+
+				if (playerBody && walkCamera)
+					playerBody->update(timeSinceLastFrame, *walkCamera);
+
+				app.physicsMgr.update(timeSinceLastFrame);
 
 				editorUi.updateViewportSize();
 
@@ -149,6 +149,7 @@ public:
 
 		// Cleanup previous play mode objects
 		activePlayInputListener = nullptr;
+		walkCamera = nullptr;
 		if (playerBody)
 			playerBody->destroyVisualBody(app.renderWorld);
 		motorcycle.reset();
@@ -194,6 +195,7 @@ public:
 			cameraHandler->thirdPerson = (editorUi.state.interactionMode == InteractionMode::WalkingThirdPerson);
 			cameraHandler->setTarget(playerBody.get());
 			cameraHandler->activate(renderPanelViewport);
+			walkCamera = cameraHandler.get();
 			activeCameraHandler = std::move(cameraHandler);
 			activePlayInputListener = playerBody.get();
 			ShowCursor(FALSE);
@@ -439,6 +441,7 @@ public:
 
 	std::unique_ptr<ArcadeMotorcycle> motorcycle;
 	std::unique_ptr<PlayerBody> playerBody;
+	FirstPersonCamera* walkCamera{};
 	InputListener* activePlayInputListener{};
 
 	bool continueRendering = true;

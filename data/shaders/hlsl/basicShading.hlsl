@@ -16,7 +16,13 @@ float4x4 WorldMatrix;
 float3 MaterialColor;
 uint TexIdDiffuse;
 float3 CameraPosition;
+#ifdef REFLECTIVE
+float Reflectivity; // fills CameraPosition register padding, root constants are tight
+#endif
 uint2 ViewportSize;
+#ifdef REFLECTIVE
+float Roughness;
+#endif
 #ifdef VERTEX_WAVE
 uint TexIdWind;
 float Time;
@@ -253,7 +259,11 @@ GBufferOutput PSMain(PSInput input)
 #ifdef CHUNK_DEBUG_COLOR
 	output.albedo.a = 0.05;
 #endif
+#ifdef REFLECTIVE
+	output.normals = float4(input.normal, EncodeSurfaceReflection(Reflectivity, Roughness));
+#else
 	output.normals = float4(input.normal, 1);
+#endif
 	output.motionVectors = EncodeMotionVector(input.previousPosition, input.currentPosition, ViewportSize);
 	return output;
 }

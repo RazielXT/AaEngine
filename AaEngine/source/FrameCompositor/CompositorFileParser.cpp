@@ -213,6 +213,10 @@ CompositorInfo CompositorFileParser::parseFile(std::string directory, std::strin
 								formats.push_back({ {}, "Depth" });
 							else if (param.starts_with('[') && param.ends_with(']'))
 								tex.arraySize = std::stoul(param.c_str() + 1);
+							else if (param == "mips")
+								tex.mipLevels = 0;
+							else if (param.starts_with("mips:"))
+								tex.mipLevels = std::stoul(param.substr(5));
 						}
 
 						if (formats.size() == 1)

@@ -3,6 +3,8 @@
 #include "hlsl/sky/SkyParams.hlsl"
 #include "hlsl/common/BlueNoise.hlsl"
 #include "hlsl/common/SceneRenderingState.hlsl"
+#include "hlsl/common/ShaderOutputs.hlsl"
+#include "hlsl/reflections/reflectionsCommon.hlsl"
 
 float4x4 InvViewProjectionMatrix;
 float3 CameraPosition;
@@ -18,6 +20,9 @@ Texture2D waterDepthTexture : register(t5);
 Texture2D godrayTexture : register(t6);
 
 StructuredBuffer<SceneRenderingStateParams> SceneRenderingState : register(t7);
+
+Texture2D sceneNormalTexture : register(t8);
+Texture2D reflectionData : register(t9);
 
 cbuffer SkyParamsBuffer : register(b1)
 {
@@ -58,6 +63,68 @@ float3 getWaterLighting(float3 cameraVector, float3 normal, float occlusion, flo
 	return specular * Sky.SunColor * 20 * (1 - occlusion) * (1 - isUnderwater);
 }
 
+// Bilinear upsample from half res using only taps of the same reflector type,
+// opaque taps also have to match reflector distance (camDistance <= 0 skips the distance test)
+float4 upsampleReflection(float2 uv, bool water, float camDistance, out float weightSum)
+{
+	float2 halfResSize;
+	reflectionsTexture.GetDimensions(halfResSize.x, halfResSize.y);
+
+	float2 halfResCoord = uv * halfResSize - 0.5f;
+	int2 base = int2(floor(halfResCoord));
+	float2 f = halfResCoord - base;
+
+	float4 sum = 0;
+	weightSum = 0;
+
+	[unroll]
+	for (int y = 0; y < 2; y++)
+	{
+		[unroll]
+		for (int x = 0; x < 2; x++)
+		{
+			int2 tap = base + int2(x, y);
+			float4 data = reflectionData.Load(int3(tap, 0));
+
+			if (!HasReflector(data) || IsWaterReflector(data) != water)
+				continue;
+
+			float weight = (x ? f.x : 1 - f.x) * (y ? f.y : 1 - f.y) + 0.001f;
+			if (camDistance > 0)
+				weight *= exp(-abs(data.y - camDistance) / (camDistance * REFLECTION_DEPTH_TOLERANCE));
+
+			sum += reflectionsTexture.Load(int3(tap, 0)) * weight;
+			weightSum += weight;
+		}
+	}
+
+	return weightSum > 0 ? sum / weightSum : 0;
+}
+
+// Opaque reflective surface not covered by water, reflections are traced only for front-most reflector
+float3 applyOpaqueReflection(int2 pixel, float2 uv, float3 sceneColor, float3 cameraVector, float camDistance)
+{
+	float4 normalData = sceneNormalTexture.Load(int3(pixel, 0));
+	if (all(normalData.xyz == 0))
+		return sceneColor;
+
+	float reflectivity, roughness;
+	DecodeSurfaceReflection(normalData.w, reflectivity, roughness);
+	if (reflectivity <= 0)
+		return sceneColor;
+
+	float weightSum;
+	float3 reflection = upsampleReflection(uv, false, camDistance, weightSum).rgb;
+	if (weightSum < 1e-5f)
+		return sceneColor;
+
+	float3 normal = normalize(normalData.xyz);
+	float NdotV = saturate(dot(normal, -cameraVector));
+	float fresnel = reflectivity + (1 - reflectivity) * pow(1 - NdotV, 5) * (1 - roughness);
+
+	return lerp(sceneColor, reflection, fresnel);
+}
+
 float4 PSWaterApply(VS_OUTPUT input) : SV_TARGET
 {
 	float3 normal = waterNormal.Load(int3(input.Position.xy,0)).xyz;
@@ -79,6 +146,9 @@ float4 PSWaterApply(VS_OUTPUT input) : SV_TARGET
 	float3 sceneColor = sceneTexture.SampleLevel(LinearSampler, refractionUv, 0).rgb;
 	//sceneColor += (1 - isUnderwater) * causticsTexture.SampleLevel(LinearSampler, refractionUv, 0).rrr;
 
+	if (waterTexture.Load(int3(input.Position.xy, 0)).a <= 0)
+		sceneColor = applyOpaqueReflection(int2(input.Position.xy), input.TexCoord, sceneColor, cameraVector, camDistance);
+
 	float reflOffset = normal.x * 0.1f;
 	float2 reflectionUv = MirrorUV(input.TexCoord + reflOffset);
 
@@ -97,7 +167,11 @@ float4 PSWaterApply(VS_OUTPUT input) : SV_TARGET
 	float fogFactor = 1.0 - exp(-waterDepth * waterDepth * fogDensity);
 	fogFactor = max(fogFactor, isUnderwater * 0.15f);
 
-	float4 reflections = reflectionsTexture.SampleLevel(LinearSampler, reflectionUv, 0);
+	// Water only taps, avoids picking up neighboring opaque reflections, plain sample if none found
+	float reflectionsWeight;
+	float4 reflections = upsampleReflection(reflectionUv, true, 0, reflectionsWeight);
+	if (reflectionsWeight <= 0)
+		reflections = reflectionsTexture.SampleLevel(LinearSampler, reflectionUv, 0);
 	float4 water = waterTexture.SampleLevel(LinearSampler, refractionUv, 0);
 	water.rgb = lerp(water.rgb, reflections.rgb, saturate(fresnel - isUnderwater));
 	water.rgb += getWaterLighting(cameraVector, normal, reflections.a, isUnderwater);

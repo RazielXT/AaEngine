@@ -121,6 +121,47 @@ material TriplanarTest : Color
 	shader_defines TRIPLANAR
 }
 
+// Screen space reflections: enable with REFLECTIVE define (as shader_defines, so all stages share the cbuffer layout)
+// Reflectivity is base reflectance at normal incidence (0 = off), Roughness drives reflection blur.
+material Mirror : Color
+{
+	shader_defines REFLECTIVE
+
+	default_params
+	{
+		color MaterialColor 0.9 0.9 0.9
+		float Reflectivity 0.9
+		float Roughness 0
+	}
+}
+
+material GlossyRed : Mirror
+{
+	default_params
+	{
+		color MaterialColor 0.95 0.2 0.1
+		float Reflectivity 0.15
+		float Roughness 0.15
+	}
+}
+
+material PolishedConcrete : Color
+{
+	texture Diffuse
+	{
+		file concrete.dds
+	}
+
+	shader_defines REFLECTIVE
+
+	default_params
+	{
+		color MaterialColor 0.75 0.78 0.8
+		float Reflectivity 0.3
+		float Roughness 0.4
+	}
+}
+
 material terrainGrass : Color
 {
 	texture Diffuse

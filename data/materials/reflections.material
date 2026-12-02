@@ -1,0 +1,42 @@
+import postprocessCommon.material
+
+material TraceReflections : PostProcess
+{
+	pixel_shader
+	{
+		file reflections/reflectionsTrace.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+}
+
+material BlurReflectionsH : PostProcess
+{
+	pixel_shader
+	{
+		file reflections/reflectionsBlur.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+}
+
+material BlurReflectionsV : PostProcess
+{
+	pixel_shader
+	{
+		file reflections/reflectionsBlur.hlsl
+		entry PSMain
+		profile ps_6_6
+		defines BLUR_VERTICAL
+	}
+}
+
+material AccumulateReflections : PostProcess
+{
+	pixel_shader
+	{
+		file reflections/reflectionsAccumulate.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+}

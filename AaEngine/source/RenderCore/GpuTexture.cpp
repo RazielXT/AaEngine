@@ -249,16 +249,24 @@ void RenderTargetTexturesView::PrepareSubrangeAsTarget(ID3D12GraphicsCommandList
 
 void GpuTextureStates::Transition(ID3D12GraphicsCommandList* commandList, const std::vector<GpuTextureStates>& states)
 {
-	CD3DX12_RESOURCE_BARRIER barriers[5];
+	CD3DX12_RESOURCE_BARRIER barriers[16];
 	UINT i = 0;
 
 	for (auto& s : states)
 	{
 		if (s.previousState != s.state)
+		{
+			if (i == _countof(barriers))
+			{
+				commandList->ResourceBarrier(i, barriers);
+				i = 0;
+			}
+
 			barriers[i++] = CD3DX12_RESOURCE_BARRIER::Transition(
 				s.texture->texture.Get(),
 				s.previousState,
 				s.state);
+		}
 	}
 
 	if (i)

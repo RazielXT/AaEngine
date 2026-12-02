@@ -1,52 +1,65 @@
 #include "FrameCompositor/Tasks/DownsampleTask.h"
+#include "Resources/DescriptorManager.h"
 
-DownsampleDepthTask::DownsampleDepthTask(RenderProvider provider, RenderWorld& w) : CompositorTask(provider, w)
+HiZDownsampleTask::HiZDownsampleTask(RenderProvider provider, RenderWorld& w) : CompositorTask(provider, w)
 {
 }
 
-DownsampleDepthTask::~DownsampleDepthTask()
+HiZDownsampleTask::~HiZDownsampleTask()
 {
+	DescriptorManager::get().removeUAV(mipUavs);
 }
 
-void DownsampleDepthTask::initialize(CompositorPass& pass)
+void HiZDownsampleTask::initialize(CompositorPass& pass)
 {
-	auto shader = provider.resources.shaders.getShader(pass.info.name, ShaderType::Compute, ShaderRef{ "postprocess/DepthDownsampleCS.hlsl", "main", "cs_6_6" });
+	auto shader = provider.resources.shaders.getShader("HiZDownsampleCS", ShaderType::Compute, ShaderRef{ "postprocess/HiZDownsampleCS.hlsl", "main", "cs_6_6" });
 
 	cs.init(*provider.renderSystem.core.device, *shader);
 }
 
-void DownsampleDepthTask::resize(CompositorPass& pass)
+void HiZDownsampleTask::resize(CompositorPass& pass)
 {
-	cs.data.depthInputIdx = pass.inputs[0].texture->view.srvHeapIndex;
-	cs.data.depthOutputIdx = pass.inputs[1].texture->view.uavHeapIndex;
-	cs.data.depthOutputIdx2 = pass.inputs[2].texture->view.uavHeapIndex;
-	cs.inputSize = { pass.inputs[0].texture->width, pass.inputs[0].texture->height };
+	auto& descriptors = DescriptorManager::get();
 
-	inputs = pass.inputs;
+	descriptors.removeUAV(mipUavs);
+	mipUavs = descriptors.createUAVMips(*pass.targets[0].texture);
 }
 
-void DownsampleDepthTask::recordCommands(RenderContext& ctx, CommandsData& commands, CompositorPass& pass)
+void HiZDownsampleTask::recordCommands(RenderContext& ctx, CommandsData& commands, CompositorPass& pass)
 {
-	CommandsMarker marker(commands.commandList, "DownsampleDepthHiZ", PixColor::Compositor2);
+	CommandsMarker marker(commands.commandList, "HiZDownsample", PixColor::Compositor2);
 
-	TextureTransitions<3> tr;
-	tr.add(inputs[0]);
-	tr.add(inputs[1]);
-	tr.add(inputs[2]);
+	TextureTransitions<2> tr;
+	tr.add(pass.inputs[0]);
+	tr.add(pass.targets[0]);
 	tr.push(commands.commandList);
 
-	cs.dispatch(commands.commandList);
+	cs.dispatch(commands.commandList, pass.inputs[0].texture->view.srvHeapIndex, mipUavs, *pass.targets[0].texture);
 }
 
-void DownsampleDepthCS::dispatch(ID3D12GraphicsCommandList* commandList)
+void HiZDownsampleCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT depthSrv, const std::vector<ShaderTextureViewUAV>& mips, GpuTexture2D& target)
 {
 	commandList->SetPipelineState(pipelineState.Get());
 	commandList->SetComputeRootSignature(signature);
 
-	commandList->SetComputeRoot32BitConstants(0, sizeof(data) / sizeof(float), &data, 0);
+	XMUINT2 sourceSize = { target.width, target.height };
 
-	const uint32_t bufferWidth = (inputSize.x + 15) / 16;
-	const uint32_t bufferHeight = (inputSize.y + 15) / 16;
+	for (UINT mip = 0; mip < mips.size(); mip++)
+	{
+		XMUINT2 targetSize = { std::max(target.width >> mip, 1u), std::max(target.height >> mip, 1u) };
 
-	commandList->Dispatch(bufferWidth, bufferHeight, 1);
+		data.ResIdSource = mip == 0 ? depthSrv : mips[mip - 1].heapIndex;
+		data.ResIdTarget = mips[mip].heapIndex;
+		data.SourceSize = sourceSize;
+		data.TargetSize = targetSize;
+		data.FirstPass = mip == 0;
+
+		commandList->SetComputeRoot32BitConstants(0, sizeof(data) / sizeof(UINT), &data, 0);
+		commandList->Dispatch((targetSize.x + 7) / 8, (targetSize.y + 7) / 8, 1);
+
+		auto barrier = CD3DX12_RESOURCE_BARRIER::UAV(target.texture.Get());
+		commandList->ResourceBarrier(1, &barrier);
+
+		sourceSize = targetSize;
+	}
 }

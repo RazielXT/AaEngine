@@ -21,6 +21,7 @@ struct CompositorTextureInfo
 	bool outputScale = false;
 	DXGI_FORMAT format{};
 	UINT arraySize = 1;
+	UINT mipLevels = 1; // 0 = full mip chain
 	bool uav = false;
 };
 

@@ -137,7 +137,7 @@ compositor Frame
 		out depthDownsample2
 	}
 
-	ref Water(sceneTextureTmp,sceneTexture:Depth,depthDownsample2,sceneTextureTmp2)
+	ref Water(sceneTextureTmp,sceneTexture:Depth,depthDownsample2,sceneTextureTmp2,sceneTexture:Normal)
 
 #endif
 

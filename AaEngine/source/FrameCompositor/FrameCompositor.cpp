@@ -122,7 +122,7 @@ void FrameCompositor::reloadPasses()
 			}
 			else if (pass.info.task == "HiZDepthDownsample")
 			{
-				pass.task = std::make_shared<DownsampleDepthTask>(provider, renderWorld);
+				pass.task = std::make_shared<HiZDownsampleTask>(provider, renderWorld);
 			}
 			else if (pass.info.task == "WaterSim")
 			{
@@ -221,9 +221,9 @@ void FrameCompositor::reloadTextures()
 				else
 				{
 					if (t.uav)
-						tex.InitUAV(provider.renderSystem.core.device, w, h, t.format, lastState, { .arraySize = t.arraySize });
+						tex.InitUAV(provider.renderSystem.core.device, w, h, t.format, lastState, { .mipLevels = t.mipLevels, .arraySize = t.arraySize });
 					else
-						tex.InitRenderTarget(provider.renderSystem.core.device, w, h, rtvHeap, t.format, lastState, { .arraySize = t.arraySize });
+						tex.InitRenderTarget(provider.renderSystem.core.device, w, h, rtvHeap, t.format, lastState, { .mipLevels = t.mipLevels, .arraySize = t.arraySize });
 				}
 
 				tex.SetName(name);

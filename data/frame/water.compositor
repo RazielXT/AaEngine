@@ -1,7 +1,10 @@
 compositor Water
 {
 	texture sceneTransparentTextures target_size Color:DXGI_FORMAT_R16G16B16A16_FLOAT Normal:DXGI_FORMAT_R16G16_SNORM Depth
-	texture sceneReflectionsTexture target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
+
+	// Reflections are traced for front-most reflector only (water, or reflective opaque surface not behind water)
+	rwtexture hiZ target_size DXGI_FORMAT_R32G32_FLOAT mips
+	texture sceneReflections target_size_div 2 Color:DXGI_FORMAT_R16G16B16A16_FLOAT Data:DXGI_FORMAT_R16G16B16A16_FLOAT
 	texture sceneReflectionsTexture2 target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
 	texture sceneReflectionsAcc target_size_div 2 DXGI_FORMAT_R16G16B16A16_FLOAT
 
@@ -9,6 +12,7 @@ compositor Water
 	extern depthTexture
 	extern depthDownsample2
 	extern sceneFinalColorTexture
+	extern sceneNormalTexture
 
 	task SceneRender.Transparent
 	{
@@ -20,36 +24,46 @@ compositor Water
 		out sceneTransparentTextures
 	}
 
+	task HiZDepthDownsample (compute_shader)
+	{
+		in depthTexture
+		out hiZ
+	}
+
 	pass TraceReflections
 	{
 		material TraceReflections
 		in sceneColorTexture
-		in depthDownsample2
+		in hiZ
+		in sceneNormalTexture
 		in sceneTransparentTextures:Color
 		in sceneTransparentTextures:Normal
 		in sceneTransparentTextures:Depth
-		out sceneReflectionsTexture
+		out sceneReflections
 	}
 
+	// Bilateral blur, radius by surface roughness
 	pass BlurReflections
 	{
-		material PutBlurThrough
-		in sceneReflectionsTexture
+		material BlurReflectionsH
+		in sceneReflections:Color
+		in sceneReflections:Data
 		out sceneReflectionsTexture2
 	}
 	pass BlurReflections
 	{
-		material PutBlurThrough
+		material BlurReflectionsV
 		in sceneReflectionsTexture2
-		out sceneReflectionsTexture
+		in sceneReflections:Data
+		out sceneReflections:Color
 	}
 
 	pass AccumulateReflections
 	{
 		material AccumulateReflections
-		in sceneReflectionsTexture
+		in sceneReflections:Color
 		in sceneReflectionsAcc
-		in sceneTransparentTextures:Depth
+		in sceneReflections:Data
 		out sceneReflectionsTexture2
 	}
 
@@ -105,6 +119,8 @@ compositor Water
 		in depthTexture
 		in sceneTransparentTextures:Depth
 		in godray
+		in sceneNormalTexture
+		in sceneReflections:Data
 		out sceneFinalColorTexture
 	}
 }

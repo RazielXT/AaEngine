@@ -1,32 +1,33 @@
 #pragma once
 
 #include "FrameCompositor/Tasks/CompositorTask.h"
-#include "Scene/RenderQueue.h"
 #include "Resources/Compute/ComputeShader.h"
 
-class DownsampleDepthCS : public ComputeShader
+class HiZDownsampleCS : public ComputeShader
 {
 public:
 
-	struct 
+	struct
 	{
-		UINT depthInputIdx{};
-		UINT depthOutputIdx{};
-		UINT depthOutputIdx2{};
+		UINT ResIdSource{};
+		UINT ResIdTarget{};
+		XMUINT2 SourceSize{};
+		XMUINT2 TargetSize{};
+		UINT FirstPass{};
 	}
 	data;
 
-	XMUINT2 inputSize{};
-
-	void dispatch(ID3D12GraphicsCommandList* commandList);
+	void dispatch(ID3D12GraphicsCommandList* commandList, UINT depthSrv, const std::vector<ShaderTextureViewUAV>& mips, GpuTexture2D& target);
 };
 
-class DownsampleDepthTask : public CompositorTask
+// Builds a hierarchical depth pyramid (R32G32: closest, farthest reversed depth) with full mip chain.
+// Usage: task HiZDepthDownsample (compute_shader) { in <depth> out <rwtexture R32G32_FLOAT mips> }
+class HiZDownsampleTask : public CompositorTask
 {
 public:
 
-	DownsampleDepthTask(RenderProvider provider, RenderWorld&);
-	~DownsampleDepthTask();
+	HiZDownsampleTask(RenderProvider provider, RenderWorld&);
+	~HiZDownsampleTask();
 
 	void initialize(CompositorPass& pass) override;
 	void resize(CompositorPass& pass) override;
@@ -36,6 +37,6 @@ public:
 
 private:
 
-	std::vector<GpuTextureStates> inputs;
-	DownsampleDepthCS cs;
+	std::vector<ShaderTextureViewUAV> mipUavs;
+	HiZDownsampleCS cs;
 };

@@ -1,5 +1,6 @@
 *.vs
 *.log
+*.xml
 Packages/
 x64/
 data/scene/scenes/*
@@ -12,4 +13,5 @@ data/scene/scenes/*
 !data/scene/scenes/playground
 !data/scene/scenes/cave
 !data/scene/scenes/columnsOutside
+!data/scene/scenes/movement
 data/scene/export/*

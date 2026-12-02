@@ -46,6 +46,14 @@ material BrownConcrete : WhiteConcrete
 	}
 }
 
+material NiceRedConcrete : WhiteConcrete
+{
+	default_params
+	{
+		color MaterialColor 0.95 0.2 0.1
+	}
+}
+
 material Rock : General
 {
 	texture Diffuse

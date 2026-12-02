@@ -92,6 +92,14 @@ material DarkGreen : Color
 	}
 }
 
+material NiceRed : Color
+{
+	default_params
+	{
+		color MaterialColor 0.95 0.2 0.1
+	}
+}
+
 material UseVc : abstract
 {
 	shader_defines USE_VC

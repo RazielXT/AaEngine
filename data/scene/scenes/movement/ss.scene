@@ -1,0 +1,386 @@
+<scene formatVersion="1.0" upAxis="y" unitsPerMeter="39.3701" minOgreVersion="1.8" ogreMaxVersion="2.4.3" author="OgreMax Scene Exporter (www.ogremax.com)" application="3DS Max">
+    <environment>
+        <colourAmbient r="0.333333" g="0.333333" b="0.333333" />
+        <colourBackground r="0" g="0" b="0" />
+        <clipping near="0" far="100000" />
+    </environment>
+    <nodes>
+        <node name="Box02">
+            <position x="0.44566" y="3.54622" z="-5.67581" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box02" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box02.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box03">
+            <position x="-18.6872" y="7.61124" z="12.8058" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="-0.190045" qy="0" qz="0" qw="0.981775" />
+            <entity name="Box03" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box03.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box04">
+            <position x="-15.1976" y="3.54622" z="-27.0705" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box04" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box04.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box05">
+            <position x="3.87602" y="1.94382" z="-21.9082" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box05" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box05.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box06">
+            <position x="-12.7255" y="3.54622" z="-11.7674" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box06" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box06.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box07">
+            <position x="-26.0953" y="3.54622" z="-19.7939" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box07" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box07.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box08">
+            <position x="14.8416" y="3.54622" z="-6.82491" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box08" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box08.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Plane01">
+            <position x="-1.0945" y="4.28192" z="-6.54186" />
+            <scale x="1.35133" y="0.779033" z="1.35133" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Plane01" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Plane01.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box01">
+            <position x="-12.8946" y="1.49595" z="-17.1349" />
+            <scale x="39.1487" y="0.779033" z="39.1487" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box01" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box01.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box09">
+            <position x="-19.1355" y="6.0465" z="-30.0515" />
+            <scale x="0.403333" y="3.51107" z="0.403333" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box09" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box09.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box10">
+            <position x="-15.6677" y="6.0465" z="-30.0515" />
+            <scale x="0.403333" y="3.51107" z="0.403333" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box10" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box10.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box11">
+            <position x="-11.8523" y="6.0465" z="-30.0515" />
+            <scale x="0.403333" y="3.51107" z="0.403333" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box11" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box11.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box12">
+            <position x="-6.97715" y="3.0855" z="-30.0515" />
+            <scale x="0.403333" y="3.51107" z="0.403333" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box12" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box12.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Player">
+            <position x="11.2884" y="7.84978" z="-38.4338" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="-0.0432238" qy="-0.71108" qz="0.0438825" qw="0.700408" />
+            <entity name="Player" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Player.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box13">
+            <position x="-65.1208" y="2.75572" z="-9.22797" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box13" castShadows="true" receiveShadows="true" meshFile="Box13.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>tree</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Cone02">
+            <position x="-63.4365" y="36.6104" z="32.4424" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0.000269975" qy="0.999876" qz="-0.0043205" qw="-0.0151636" />
+            <entity name="Cone02" castShadows="true" receiveShadows="true" meshFile="Cone02.mesh">
+                <userData>
+                    <![CDATA[<RigidJoint><Body0>Wheel03</Body0><Body1>Vozik</Body1><Type>1</Type></RigidJoint>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Cone01">
+            <position x="-66.8678" y="36.5874" z="29.6156" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0.0117628" qy="-0.703944" qz="0.710054" qw="0.0121555" />
+            <entity name="Cone01" castShadows="true" receiveShadows="true" meshFile="Cone01.mesh">
+                <userData>
+                    <![CDATA[<RigidJoint><Body0>Wheel2</Body0><Body1>Vozik</Body1><Type>1</Type></RigidJoint>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Cone03">
+            <position x="-63.536" y="36.585" z="29.5028" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0.000269975" qy="0.999876" qz="-0.0043205" qw="-0.0151636" />
+            <entity name="Cone03" castShadows="true" receiveShadows="true" meshFile="Cone03.mesh">
+                <userData>
+                    <![CDATA[<RigidJoint><Body0>Wheel1</Body0><Body1>Vozik</Body1><Type>1</Type></RigidJoint>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Cone05">
+            <position x="-66.7683" y="36.6128" z="32.5552" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0.0117628" qy="-0.703944" qz="0.710054" qw="0.0121555" />
+            <entity name="Cone05" castShadows="true" receiveShadows="true" meshFile="Cone05.mesh">
+                <userData>
+                    <![CDATA[<RigidJoint><Body0>Wheel04</Body0><Body1>Vozik</Body1><Type>1</Type></RigidJoint>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Wheel03">
+            <position x="-63.5539" y="36.6105" z="32.4464" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="-0.489447" qy="-0.506081" qz="0.510679" qw="-0.493489" />
+            <entity name="Wheel03" castShadows="true" receiveShadows="true" meshFile="Wheel03.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>5</MaterialID><Mass>5</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart>Force(0/0/0/-500)</Aonstart></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Wheel04">
+            <position x="-66.8913" y="36.6128" z="32.5593" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="-0.489447" qy="-0.506081" qz="0.510679" qw="-0.493489" />
+            <entity name="Wheel04" castShadows="true" receiveShadows="true" meshFile="Wheel04.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>5</MaterialID><Mass>5</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart>Force(0/0/0/-500)</Aonstart></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Wheel2">
+            <position x="-66.9908" y="36.5875" z="29.6197" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="-0.489447" qy="-0.506081" qz="0.510679" qw="-0.493489" />
+            <entity name="Wheel2" castShadows="true" receiveShadows="true" meshFile="Wheel2.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>5</MaterialID><Mass>5</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart>Force(0/0/0/-500)</Aonstart></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Wheel1">
+            <position x="-63.6533" y="36.5851" z="29.5068" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="-0.489447" qy="-0.506081" qz="0.510679" qw="-0.493489" />
+            <entity name="Wheel1" castShadows="true" receiveShadows="true" meshFile="Wheel1.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>5</MaterialID><Mass>5</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart>Force(0/0/0/-500)</Aonstart></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Vozik01">
+            <position x="-65.1516" y="36.549" z="29.0426" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Vozik01" castShadows="true" receiveShadows="true" meshFile="Vozik01.mesh">
+                <userData>
+                    <![CDATA[<CompoundBodyPart><Target>Vozik</Target><Visual>true</Visual><Physical>true</Physical></CompoundBodyPart>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Vozik">
+            <position x="-65.1516" y="36.6356" z="31.0692" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Vozik" castShadows="true" receiveShadows="true" meshFile="Vozik.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBodyTriggerReaction><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>comp</BodyType><MaterialID>4</MaterialID><Mass>5</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart>Force(0/0/0/-200)</Aonstart><reactionids>1</reactionids><fnames>PushObject(0/50/0.15)</fnames><triggerids></triggerids><playertriggerid>1</playertriggerid><triggerType>0</triggerType><cooldown>0.5</cooldown><onstart>true</onstart></PhysicalBodyTriggerReaction>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Vozik02">
+            <position x="-65.1516" y="37.0269" z="32.6517" />
+            <scale x="0.779033" y="0.779033" z="0.779033" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Vozik02" castShadows="true" receiveShadows="true" meshFile="Vozik02.mesh">
+                <userData>
+                    <![CDATA[<CompoundBodyPart><Target>Vozik</Target><Visual>true</Visual><Physical>true</Physical></CompoundBodyPart>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Plane02">
+            <position x="-0.974216" y="4.02807" z="-6.54186" />
+            <scale x="1.35133" y="0.779033" z="1.35133" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Plane02" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Plane02.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="WhiteConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Cone04">
+            <position x="25.7184" y="0.830503" z="-34.0281" />
+            <scale x="3.47735" y="4.94364" z="3.47735" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Cone04" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Cone04.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+        <node name="Box014">
+            <position x="25.0747" y="3.54623" z="17.3735" />
+            <scale x="0.539104" y="0.539104" z="0.539104" />
+            <rotation qx="0" qy="0" qz="0" qw="1" />
+            <entity name="Box014" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Box014.mesh">
+                <userData>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+</userData>
+                <subentities>
+                    <subentity index="0" materialName="NiceRedConcrete" />
+                </subentities>
+            </entity>
+        </node>
+    </nodes>
+</scene>

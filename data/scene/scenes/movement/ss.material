@@ -1,0 +1,53 @@
+material Red
+{
+	technique
+	{
+		pass
+		{
+		}
+
+	}
+
+}
+
+
+
+material White
+{
+	technique
+	{
+		pass
+		{
+		}
+
+	}
+
+}
+
+
+
+material Blue
+{
+	technique
+	{
+		pass
+		{
+		}
+
+	}
+
+}
+
+
+
+material Yellow
+{
+	technique
+	{
+		pass
+		{
+		}
+
+	}
+
+}

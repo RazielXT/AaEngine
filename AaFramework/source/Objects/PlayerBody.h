@@ -105,7 +105,7 @@ public:
 
 		// View
 		float stepRateBase = 1.4f;		// steps per second = base + perSpeed * speed
-		float stepRatePerSpeed = 0.17f;
+		float stepRatePerSpeed = 0.3f;
 		float headBobVertical = 0.04f;
 		float headBobSide = 0.025f;
 		float climbStepRate = 4.5f;		// hand over hand steps per second

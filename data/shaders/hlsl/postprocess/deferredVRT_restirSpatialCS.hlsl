@@ -128,7 +128,8 @@ void main(uint3 DTid : SV_DispatchThreadID)
 		float neighbourCos;
 		float neighbourTarget = DeferredVrtTarget(neighbourRadiance, DeferredVrtSampleDirection(neighbour, origin), normal, neighbourCos);
 
-		if (RestirStream(reservoir, neighbourTarget * neighbour.W * neighbour.M * jacobian, RestirRandom(pixel, FrameCounter, 0x3c00u + i)))
+		float reuseTarget = RestirReuseTarget(neighbourTarget * jacobian, UnpackSourceTarget(neighbour.packedRadiance));
+		if (RestirStream(reservoir, reuseTarget * neighbour.W * neighbour.M, RestirRandom(pixel, FrameCounter, 0x3c00u + i)))
 		{
 			reservoir.samplePos = neighbour.samplePos;
 			reservoir.sampleInfo = neighbour.sampleInfo;

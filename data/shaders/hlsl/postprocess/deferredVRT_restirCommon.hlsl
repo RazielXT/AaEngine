@@ -16,7 +16,7 @@ struct DeferredVrtReservoir
 {
 	float3 samplePos;     // hit point, or sky direction when DEFERRED_VRT_SAMPLE_SKY is set
 	uint sampleInfo;      // cascade (bits 0-1) | face (bits 2-4) | sky flag, or DEFERRED_VRT_RESERVOIR_EMPTY
-	uint2 packedRadiance; // L(y) as half3
+	uint2 packedRadiance; // L(y) as half3, plus half p^ at the pixel W was normalized for (high bits of .y)
 	float W;              // unbiased contribution weight; holds the weight sum while candidates are streamed in
 	float M;              // number of candidates represented
 };
@@ -40,7 +40,31 @@ uint2 PackRadianceHalf3(float3 L)
 
 float3 UnpackRadianceHalf3(uint2 p)
 {
-	return f16tof32(uint3(p.x & 0xffffu, p.x >> 16, p.y));
+	return f16tof32(uint3(p.x & 0xffffu, p.x >> 16, p.y & 0xffffu));
+}
+
+// Radiance plus the target p^ the reservoir's W was normalized against (W = wsum / (M * p^))
+uint2 PackRadianceAndSourceTarget(float3 L, float sourceTarget)
+{
+	uint2 p = PackRadianceHalf3(L);
+	p.y |= f32tof16(sourceTarget) << 16;
+	return p;
+}
+
+float UnpackSourceTarget(uint2 p)
+{
+	return f16tof32(p.y >> 16);
+}
+
+// Reusing a sample at another pixel scales its weight by p^_here / p^_source. A sample that was
+// near-grazing at its source (tiny p^_source, huge W) can explode when reused where it faces
+// directly, producing bright pops that linger in history. Capping the ratio bounds a reused
+// contribution to a few times the source reservoir's own weight sum.
+static const float RestirMaxTargetRatio = 4.0f;
+
+float RestirReuseTarget(float targetHere, float sourceTarget)
+{
+	return min(targetHere, RestirMaxTargetRatio * sourceTarget);
 }
 
 float RestirLuminance(float3 L)

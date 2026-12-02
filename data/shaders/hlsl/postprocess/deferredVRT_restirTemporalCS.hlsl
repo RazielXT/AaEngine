@@ -157,7 +157,8 @@ void main(uint3 DTid : SV_DispatchThreadID)
 			float prevCos;
 			float prevTarget = DeferredVrtTarget(prevRadiance, prevDir, normal, prevCos);
 
-			if (RestirStream(reservoir, prevTarget * prev.W * prevM, RestirRandom(pixel, FrameCounter, 0x9e37u)))
+			float reuseTarget = RestirReuseTarget(prevTarget, UnpackSourceTarget(prev.packedRadiance));
+			if (RestirStream(reservoir, reuseTarget * prev.W * prevM, RestirRandom(pixel, FrameCounter, 0x9e37u)))
 			{
 				reservoir.samplePos = prev.samplePos;
 				reservoir.sampleInfo = prev.sampleInfo;
@@ -170,7 +171,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 	}
 
 	reservoir.W = selectedTarget > 0.0f ? reservoir.W / (reservoir.M * selectedTarget) : 0.0f;
-	reservoir.packedRadiance = PackRadianceHalf3(selectedRadiance);
+	reservoir.packedRadiance = PackRadianceAndSourceTarget(selectedRadiance, selectedTarget);
 	Reservoirs[pixelIndex] = reservoir;
 
 	float3 radiance = selectedRadiance * (selectedCos / DeferredVrtPi) * reservoir.W;

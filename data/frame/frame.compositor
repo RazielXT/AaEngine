@@ -112,6 +112,7 @@ compositor Frame
 		in VGI.sceneGI
 		out sceneTextureTmp
 	}
+	alias sceneGI VGI.vgiFreshBlur
 #else
 	pass DeferredLightingLow
 	{
@@ -122,6 +123,7 @@ compositor Frame
 		in SSAO.aoSmooth
 		out sceneTextureTmp
 	}
+	alias sceneGI SSAO.aoSmooth2
 #endif
 
 	task SceneRender.Forward
@@ -137,7 +139,7 @@ compositor Frame
 		out depthDownsample2
 	}
 
-	ref Water(sceneTextureTmp,sceneTexture:Depth,depthDownsample2,sceneTextureTmp2,sceneTexture:Normal)
+	ref Water(sceneTextureTmp,sceneTexture:Depth,depthDownsample2,sceneTextureTmp2,sceneTexture:Normal,sceneGI)
 
 #endif
 

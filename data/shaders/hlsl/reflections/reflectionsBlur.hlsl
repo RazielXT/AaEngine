@@ -24,7 +24,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 #endif
 
 	const float sigma = data.x;
-	const float stride = max(1.0f, 1.5f * sigma / BLUR_TAPS);
+	const float stride = max(1.0f, 1.0f * sigma / BLUR_TAPS);
 	const float depthTolerance = data.y * REFLECTION_DEPTH_TOLERANCE;
 
 	float4 sum = center;

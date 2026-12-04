@@ -5,6 +5,7 @@
 #include "hlsl/sky/SkyColor.hlsl"
 #include "hlsl/sky/SkyParams.hlsl"
 #include "hlsl/reflections/reflectionsCommon.hlsl"
+#include "hlsl/voxels/anisoSeparate/VoxelRayTracingCommon.hlsl"
 
 // Unified half res screen space reflections for front-most reflector, water (transparent) or reflective opaque surface
 
@@ -19,13 +20,19 @@ Texture2D<float4> SceneNormal : register(t2);
 Texture2D<float4> TransparentColor : register(t3);
 Texture2D<float2> TransparentNormal : register(t4);
 Texture2D<float> TransparentDepth : register(t5);
+Texture2D GiTexture : register(t6);
 
-StructuredBuffer<SceneRenderingStateParams> SceneRenderingState : register(t6);
+StructuredBuffer<SceneRenderingStateParams> SceneRenderingState : register(t7);
 
 cbuffer SkyParamsBuffer : register(b1)
 {
 	SkyParams Sky;
 }
+
+cbuffer SceneVoxelInfo : register(b2)
+{
+	AnisoSeparateSceneVoxelCbufferIndexed VoxelInfo;
+};
 
 SamplerState LinearSampler : register(s0);
 SamplerState LinearWrapSampler : register(s1);
@@ -268,20 +275,39 @@ TraceOutput PSMain(VS_OUTPUT input)
 	if (TraceHiZ(origin, direction, tStart, tMax, hitPixel, hitT))
 	{
 		float2 hitUV = hitPixel / size;
-		reflection = float4(SceneColor.SampleLevel(LinearSampler, hitUV, 0).rgb, borderBlend(hitUV, 0.05f));
+		reflection = float4(SceneColor.SampleLevel(LinearSampler, hitUV, 0).rgb, borderBlend(hitUV, 0.2f));
 		rayT = hitT;
 	}
 
-	float3 skyColor = isWater ? getSkyColor(-cameraVector, Sky, LinearWrapSampler) : getSkyColor(reflectionVector, Sky, LinearWrapSampler);
-	reflection.rgb = lerp(skyColor, reflection.rgb, reflection.a);
-
 	float blurSigma = WATER_BLUR_SIGMA;
+
 	if (!isWater)
 	{
 		// Reflection cone footprint grows with traced distance, screen length is used as its projected proxy
 		float rayLengthHalfRes = length(direction.xy * rayT) * 0.5f;
 		blurSigma = min(MAX_BLUR_SIGMA, 0.5f * rayLengthHalfRes * RoughnessToConeTan(reflector.roughness));
 	}
+
+	if (reflection.a < 1)
+	{
+		// at extreme angles voxels return neighbour hit as ray glides close to ground/wall - adjust for (dot > 0.9)
+		const float steepAngleWeight = pow(saturate(dot(cameraVector, reflectionVector)), 10);
+
+		float4 voxelReflection = RayTraceCascades(worldPosition + reflectionVector * (1 + steepAngleWeight), reflectionVector, 0, VoxelInfo);
+		voxelReflection.a *= 1 - steepAngleWeight;
+
+		reflection.rgb = lerp(voxelReflection.rgb, reflection.rgb, reflection.a);
+		reflection.a = max(reflection.a, voxelReflection.a);
+
+		// voxels might be too rough so force some blur
+		blurSigma = max(blurSigma, MAX_BLUR_SIGMA * 0.5f);
+	}
+
+	float3 skyColor = isWater ? getSkyColor(-cameraVector, Sky, LinearWrapSampler) : getSkyColor(reflectionVector, Sky, LinearWrapSampler);
+
+	float skyObscurance = saturate(GiTexture.Load(int3(input.Position.xy, 0)).w - 0.9) * 10;
+
+	reflection.rgb = lerp(skyColor, reflection.rgb, saturate(reflection.a + skyObscurance));
 
 	output.color = reflection;
 	output.data = float4(blurSigma, viewDistance, reflector.type, reflector.depth);

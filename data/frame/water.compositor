@@ -57,6 +57,20 @@ compositor Water
 		in sceneReflections:Data
 		out sceneReflections:Color
 	}
+	pass BlurReflections
+	{
+		material BlurReflectionsH
+		in sceneReflections:Color
+		in sceneReflections:Data
+		out sceneReflectionsTexture2
+	}
+	pass BlurReflections
+	{
+		material BlurReflectionsV
+		in sceneReflectionsTexture2
+		in sceneReflections:Data
+		out sceneReflections:Color
+	}
 
 	pass AccumulateReflections
 	{

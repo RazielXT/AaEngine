@@ -92,11 +92,19 @@ void PrepareFrameTask::prepareMotionVectors(RenderContext& ctx)
 	// Calculate the reprojection matrix for TAA
 	XMMATRIX reprojectionMatrix = XMMatrixMultiply(XMMatrixMultiply(XMMatrixInverse(nullptr, projMatrixCurrent), viewReprojectionMatrix), projMatrixPrevious);
 
+	// Reflection history is stored in jittered screen space, so its reprojection must include jitter of both frames
+	XMMATRIX projMatrixJitteredCurrent = ctx.camera->getProjectionMatrix();
+	static XMMATRIX projMatrixJitteredPrevious = projMatrixJitteredCurrent;
+	XMMATRIX jitteredReprojectionMatrix = XMMatrixMultiply(XMMatrixMultiply(XMMatrixInverse(nullptr, projMatrixJitteredCurrent), viewReprojectionMatrix), projMatrixJitteredPrevious);
+
 	viewMatrixPrevious = viewMatrixCurrent;
 	projMatrixPrevious = projMatrixCurrent;
+	projMatrixJitteredPrevious = projMatrixJitteredCurrent;
 
 	XMFLOAT4X4 reprojectionData;
 	XMStoreFloat4x4((DirectX::XMFLOAT4X4*)&reprojectionData, XMMatrixTranspose(reprojectionMatrix));
 	provider.resources.materials.getMaterial("MotionVectors")->SetParameter("ReprojectionMatrix", &reprojectionData._11, 16);
+
+	XMStoreFloat4x4((DirectX::XMFLOAT4X4*)&reprojectionData, XMMatrixTranspose(jitteredReprojectionMatrix));
 	provider.resources.materials.getMaterial("AccumulateReflections")->SetParameter("ReprojectionMatrix", &reprojectionData._11, 16);
 }

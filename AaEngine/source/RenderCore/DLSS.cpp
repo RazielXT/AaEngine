@@ -4,6 +4,8 @@
 #include "Utils/Logger.h"
 #include <format>
 #include <vector>
+#include <algorithm>
+#include <cmath>
 #include "RenderCore/RenderSystem.h"
 
 static const char* DlssProjectId = "75C7DC62-22B9-49E9-A4B0-4311100B6F76"; //random
@@ -140,9 +142,10 @@ bool DLSS::selectMode(UpscaleMode m)
 
 	int DlssCreateFeatureFlags = NVSDK_NGX_DLSS_Feature_Flags_None;
 	DlssCreateFeatureFlags |= NVSDK_NGX_DLSS_Feature_Flags_MVLowRes;
-	//DlssCreateFeatureFlags |= isContentHDR ? NVSDK_NGX_DLSS_Feature_Flags_IsHDR : 0;
+	// Input is linear HDR (upscaling runs before tonemapping), no exposure texture is provided
+	DlssCreateFeatureFlags |= NVSDK_NGX_DLSS_Feature_Flags_IsHDR;
 	DlssCreateFeatureFlags |= NVSDK_NGX_DLSS_Feature_Flags_DepthInverted;
-	//DlssCreateFeatureFlags |= enableAutoExposure ? NVSDK_NGX_DLSS_Feature_Flags_AutoExposure : 0;
+	DlssCreateFeatureFlags |= NVSDK_NGX_DLSS_Feature_Flags_AutoExposure;
 
 	NVSDK_NGX_DLSS_Create_Params DlssCreateParams{};
 
@@ -230,8 +233,9 @@ bool DLSS::upscale(ID3D12GraphicsCommandList* commandList, const UpscaleInput& i
 	//D3D12DlssEvalParams.pInExposureTexture = input.exposureResource;
 
 	auto jitter = getJitter();
-	D3D12DlssEvalParams.InJitterOffsetX = jitter.x * 0.5f;
-	D3D12DlssEvalParams.InJitterOffsetY = jitter.y * 0.5f;
+	// Must match the exact pixel offset applied to the projection (see Camera::setPixelOffset)
+	D3D12DlssEvalParams.InJitterOffsetX = jitter.x;
+	D3D12DlssEvalParams.InJitterOffsetY = jitter.y;
 
 	D3D12DlssEvalParams.InReset = reset;
 	reset = false;
@@ -250,7 +254,10 @@ bool DLSS::upscale(ID3D12GraphicsCommandList* commandList, const UpscaleInput& i
 
 	NVSDK_NGX_Result Result = NGX_D3D12_EVALUATE_DLSS_EXT(commandList, dlssFeature, ngxParameters, &D3D12DlssEvalParams);
 
-	frameIndex = (frameIndex + 1) % 64;
+	// Recommended jitter sequence length is 8 * (display / render)^2 to cover all output pixels
+	const float scale = renderSystem.getOutputSize().x / float(getRenderSize().x);
+	const UINT phaseCount = std::max(8u, UINT(std::ceil(8.f * scale * scale)));
+	frameIndex = (frameIndex + 1) % phaseCount;
 
 	return Result == NVSDK_NGX_Result_Success;
 }

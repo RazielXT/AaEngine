@@ -11,6 +11,7 @@ struct TexturePreviewData
 	UINT textureIndex{};
 	float remapMin = 0.0f;
 	float remapMax = 1.0f;
+	UINT channelMask = 7;
 };
 
 struct TexturePreview3DData
@@ -19,6 +20,7 @@ struct TexturePreview3DData
 	UINT sliceIndex{};
 	float remapMin = 0.0f;
 	float remapMax = 1.0f;
+	UINT channelMask = 7;
 };
 
 enum class PreviewMode
@@ -60,6 +62,9 @@ public:
 	Vector2 getRemapMinMax() const;
 	void setRemapMinMax(Vector2);
 
+	UINT getChannelMask() const;
+	void setChannelMask(UINT mask);
+
 	Execution getExecution(CompositorPass&) const override { return { RecordMode::Inline, Queue::Graphics }; }
 
 private:
@@ -80,4 +85,5 @@ private:
 
 	bool remapEnabled = false;
 	Vector2 remapMinMax = { 0.0f, 1.0f };
+	UINT channelMask = 7;
 };

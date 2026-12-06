@@ -5,6 +5,7 @@ uint SliceIndex;
 #endif
 float RemapMin;
 float RemapMax;
+uint ChannelMask;
 
 #include "hlsl/common/ResourceAccess.hlsl"
 
@@ -68,7 +69,23 @@ float4 PSTexturePreview(VS_OUTPUT input) : SV_TARGET
 	#endif
 #endif
 
-	color.rgb = (color.rgb - RemapMin) / (RemapMax - RemapMin);
+	color = (color - RemapMin) / (RemapMax - RemapMin);
 
-	return float4(color.rgb, 1);
+	float3 rgb = float3(
+		(ChannelMask & 1u) != 0 ? color.r : 0.0f,
+		(ChannelMask & 2u) != 0 ? color.g : 0.0f,
+		(ChannelMask & 4u) != 0 ? color.b : 0.0f);
+	if ((ChannelMask & 8u) != 0)
+	{
+		if ((ChannelMask & 7u) == 0)
+			rgb = color.aaa;
+		else
+		{
+			uint2 checker = uint2(input.position.xy) / 8;
+			float background = ((checker.x + checker.y) & 1u) != 0 ? 0.4f : 0.2f;
+			rgb = lerp(background.xxx, rgb, saturate(color.a));
+		}
+	}
+
+	return float4(rgb, 1);
 }

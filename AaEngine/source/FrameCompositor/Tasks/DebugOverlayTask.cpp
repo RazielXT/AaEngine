@@ -71,6 +71,7 @@ void DebugOverlayTask::recordCommands(RenderContext& ctx, CommandsData& commands
 			data3d.sliceIndex = sliceIdx;
 			data3d.remapMin = remapEnabled ? remapMinMax.x : 0.0f;
 			data3d.remapMax = remapEnabled ? remapMinMax.y : 1.0f;
+			data3d.channelMask = channelMask;
 			auto* mat = isUint ? material3DUint : material3D;
 			quad.Render(mat, *pass.targets.front().texture, provider, ctx, commands.commandList, &data3d, sizeof(data3d));
 		}
@@ -80,6 +81,7 @@ void DebugOverlayTask::recordCommands(RenderContext& ctx, CommandsData& commands
 			data2d.textureIndex = idx;
 			data2d.remapMin = remapEnabled ? remapMinMax.x : 0.0f;
 			data2d.remapMax = remapEnabled ? remapMinMax.y : 1.0f;
+			data2d.channelMask = channelMask;
 			auto* mat = isUint ? materialUint : material;
 			quad.Render(mat, *pass.targets.front().texture, provider, ctx, commands.commandList, &data2d, sizeof(data2d));
 		}
@@ -230,6 +232,16 @@ Vector2 DebugOverlayTask::getRemapMinMax() const
 void DebugOverlayTask::setRemapMinMax(Vector2 v)
 {
 	remapMinMax = v;
+}
+
+UINT DebugOverlayTask::getChannelMask() const
+{
+	return channelMask;
+}
+
+void DebugOverlayTask::setChannelMask(UINT mask)
+{
+	channelMask = mask;
 }
 
 std::vector<DescriptorManager::DescriptorInfo> DebugOverlayTask::getTextureList() const

@@ -25,8 +25,62 @@ void TextureOverlaySection::draw()
 	{
 		const char* previewModes[] = { "Preview", "Fit", "Fullscreen" };
 		int currentMode = static_cast<int>(overlayTask.getPreviewMode());
-		if (ImGui::Combo("Preview Mode", &currentMode, previewModes, IM_ARRAYSIZE(previewModes)))
-			overlayTask.setPreviewMode(static_cast<PreviewMode>(currentMode));
+		ImGui::TextUnformatted("Preview Mode");
+		for (int i = 0; i < IM_ARRAYSIZE(previewModes); ++i)
+		{
+			ImGui::SameLine();
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[
+				i == currentMode ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg]);
+			if (ImGui::Button(previewModes[i]))
+				overlayTask.setPreviewMode(static_cast<PreviewMode>(i));
+			ImGui::PopStyleColor();
+		}
+
+		ImGui::TextUnformatted("Channels");
+		const char* channelNames[] = { "R", "G", "B", "A" };
+		UINT channelMask = overlayTask.getChannelMask();
+		for (UINT i = 0; i < IM_ARRAYSIZE(channelNames); ++i)
+		{
+			ImGui::SameLine();
+			const UINT bit = 1u << i;
+			ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyle().Colors[
+				channelMask & bit ? ImGuiCol_ButtonActive : ImGuiCol_FrameBg]);
+			if (ImGui::Button(channelNames[i]))
+			{
+				channelMask ^= bit;
+				overlayTask.setChannelMask(channelMask);
+			}
+			ImGui::PopStyleColor();
+		}
+		if (ImGui::IsItemHovered())
+			ImGui::SetTooltip("Alpha alone is shown in grayscale; with RGB it is composited over a checkerboard.");
+
+		{
+			bool remap = overlayTask.isRemapEnabled();
+			if (ImGui::Checkbox("Remap color range", &remap))
+				overlayTask.setRemapEnabled(remap);
+
+			if (remap)
+			{
+				auto range = overlayTask.getRemapMinMax();
+
+				float max = 256.0f;
+				float epsilon = range.y > 1.0f ? 0.01f : 0.0001f;
+
+				if (ImGui::DragFloat2("Range min max", &range.x, epsilon * 10.f, 0.0f, max, "%.4f"))
+				{
+					auto last = overlayTask.getRemapMinMax();
+
+					if (range.x != last.x && range.x > range.y - epsilon)
+						range.y = std::clamp(range.x + epsilon, 0.0f, max);
+
+					if (range.y != last.y && range.y < range.x + epsilon)
+						range.x = std::clamp(range.y - epsilon, 0.0f, max);
+
+					overlayTask.setRemapMinMax(range);
+				}
+			}
+		}
 
 		if (auto info = overlayTask.getCurrentDescriptor())
 		{
@@ -46,33 +100,6 @@ void TextureOverlaySection::draw()
 			else
 			{
 				ImGui::Text("Size: %u x %u", desc.Width, desc.Height);
-			}
-		}
-	}
-
-	{
-		bool remap = overlayTask.isRemapEnabled();
-		if (ImGui::Checkbox("Remap color range", &remap))
-			overlayTask.setRemapEnabled(remap);
-
-		if (remap)
-		{
-			auto range = overlayTask.getRemapMinMax();
-
-			float max = 256.0f;
-			float epsilon = range.y > 1.0f ? 0.01f : 0.0001f;
-
-			if (ImGui::DragFloat2("Range min max", &range.x, epsilon * 10.f, 0.0f, max, "%.4f"))
-			{
-				auto last = overlayTask.getRemapMinMax();
-
-				if (range.x != last.x && range.x > range.y - epsilon)
-					range.y = std::clamp(range.x + epsilon, 0.0f, max);
-
-				if (range.y != last.y && range.y < range.x + epsilon)
-					range.x = std::clamp(range.y - epsilon, 0.0f, max);
-
-				overlayTask.setRemapMinMax(range);
 			}
 		}
 	}

@@ -113,6 +113,9 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 		if (entry.entity->hasFlag(RenderObjectFlag::Disabled))
 			continue;
 
+		if (technique == MaterialTechnique::Voxelize && entry.entity->hasFlag(RenderObjectFlag::NoVoxelization))
+			continue;
+
 		if (!entry.entity->isVisible(constants.info.visibility))
 			continue;
 

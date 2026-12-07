@@ -46,6 +46,7 @@ void ArcadeMotorcycle::initializeGraphics(RenderWorld& world, GraphicsResources&
 		auto ent = world.createEntity();
 		ent->geometry.fromModel(*model);
 		ent->material = material;
+		ent->setFlag(RenderObjectFlag::NoVoxelization);
 
 		graphics.chassis = ent;
 		graphics.chassis->setScale(Vector3(0.4f, 0.6f, 0.8f));
@@ -60,6 +61,7 @@ void ArcadeMotorcycle::initializeGraphics(RenderWorld& world, GraphicsResources&
 			auto ent = world.createEntity();
 			ent->geometry.fromModel(*model);
 			ent->material = material;
+			ent->setFlag(RenderObjectFlag::NoVoxelization);
 
 			graphics.wheels[i] = ent;
 		}

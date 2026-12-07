@@ -83,7 +83,18 @@ void SidePanel::draw(Camera& camera)
 			auto objTransformation = selection.getTransformation(selected);
 			ImGui::Text("Entity pos %f %f %f", objTransformation.position.x, objTransformation.position.y, objTransformation.position.z);
 			if (auto* entity = selection.getRenderEntity(selected))
+			{
 				ImGui::Text("Entity vertex count %d", entity->geometry.vertexCount ? entity->geometry.vertexCount : entity->geometry.indexCount);
+				bool voxelize = !entity->hasFlag(RenderObjectFlag::NoVoxelization);
+				if (ImGui::Checkbox("Voxelize", &voxelize))
+				{
+					if (voxelize)
+						entity->clearFlag(RenderObjectFlag::NoVoxelization);
+					else
+						entity->setFlag(RenderObjectFlag::NoVoxelization);
+					VoxelizeSceneTask::Get().revoxelize();
+				}
+			}
 		}
 	}
 

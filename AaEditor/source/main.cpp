@@ -316,6 +316,7 @@ public:
 			render.material = material;
 			auto entity = app.entityRenderManager.create("Physics Object", transformation, render);
 			auto* ent = app.entityRenderManager.getRenderEntity(entity);
+			ent->setFlag(RenderObjectFlag::NoVoxelization);
 
 			if (type != Tire)
 				ent->Material().setParam("MaterialColor", getRandomSrgbColor());

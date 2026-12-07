@@ -1,8 +1,9 @@
 #include "FreeCamera.h"
 
-FreeCamera::FreeCamera(Camera& camera) : CameraHandler(camera)
+FreeCamera::FreeCamera(Camera& camera, bool initializeYaw) : CameraHandler(camera)
 {
-	camera.yaw(90);
+	if (initializeYaw)
+		camera.yaw(90);
 }
 
 void FreeCamera::update(float time)

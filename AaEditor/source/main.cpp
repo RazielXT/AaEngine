@@ -152,6 +152,8 @@ public:
 		walkCamera = nullptr;
 		if (playerBody)
 			playerBody->destroyVisualBody(app.renderWorld);
+		if (motorcycle)
+			motorcycle->detachAsWreck(app.scene, app.entityRenderManager, app.physicsSystem, app.renderWorld);
 		motorcycle.reset();
 		playerBody.reset();
 
@@ -161,7 +163,7 @@ public:
 		switch (editorUi.state.interactionMode)
 		{
 		case InteractionMode::Editor:
-			activeCameraHandler = std::make_unique<FreeCamera>(camera);
+			activeCameraHandler = std::make_unique<FreeCamera>(camera, false);
 			activeCameraHandler->activate(renderPanelViewport);
 			break;
 

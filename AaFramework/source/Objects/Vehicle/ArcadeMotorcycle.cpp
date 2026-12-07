@@ -2,9 +2,16 @@
 #include "JoltPhysics/Jolt/Math/Math.h"
 #include "JoltPhysics/Jolt/Physics/Collision/Shape/OffsetCenterOfMassShape.h"
 #include "Physics/PhysicsManager.h"
+#include "Managers/EntityRenderManager.h"
+#include "Managers/PhysicsSystem.h"
+#include "ECS/Components.h"
 #include "Jolt/Physics/Collision/Shape/BoxShape.h"
 #include "Jolt/Physics/Body/BodyCreationSettings.h"
+#include "Jolt/Physics/Collision/GroupFilterTable.h"
 #include "Jolt/Physics/Constraints/HingeConstraint.h"
+#include "Scene/RenderEntity.h"
+#include "Resources/Model/VertexBufferModel.h"
+#include "Utils/Logger.h"
 
 using namespace JPH;
 #include "JoltPhysics/Samples/Layers.h"
@@ -21,10 +28,21 @@ ArcadeMotorcycle::ArcadeMotorcycle(PhysicsManager& p) : physics(p)
 ArcadeMotorcycle::~ArcadeMotorcycle()
 {
 	physics.updaters.erase(this);
+	if (motorcycleBody && physics.system)
+		physics.removeBody(motorcycleBody->GetID());
+	if (renderWorld)
+	{
+		if (graphics.chassis)
+			renderWorld->removeEntity(graphics.chassis);
+		for (RenderEntity* wheel : graphics.wheels)
+			if (wheel)
+				renderWorld->removeEntity(wheel);
+	}
 }
 
 void ArcadeMotorcycle::initialize(RenderWorld& world, GraphicsResources& resources, ResourceUploadBatch& batch)
 {
+	renderWorld = &world;
 	initializeGraphics(world, resources, batch);
 	initializePhysics();
 }
@@ -32,8 +50,135 @@ void ArcadeMotorcycle::initialize(RenderWorld& world, GraphicsResources& resourc
 void ArcadeMotorcycle::setPositionOrientation(Vector3 position, Quaternion q)
 {
 	cachedPosition = position;
+	graphics.suspensionInitialized = false;
 
 	physics.system->GetBodyInterface().SetPositionAndRotation(motorcycleBody->GetID(), { position.x, position.y, position.z }, { q.x, q.y, q.z, q.w }, EActivation::DontActivate);
+}
+
+void ArcadeMotorcycle::detachAsWreck(ECS::Scene& scene, EntityRenderManager& entityRenderManager,
+	::PhysicsSystem& physicsSystem, RenderWorld& world)
+{
+	if (!motorcycleBody || !physics.system)
+		return;
+
+	const auto bodyId = motorcycleBody->GetID();
+	const Vec3 angularVelocity = motorcycleBody->GetAngularVelocity();
+	const Quat bodyRotation = motorcycleBody->GetRotation();
+	const Vec3 wheelAxis = bodyRotation.RotateAxisX();
+	const Vec3 wheelNormal = bodyRotation.RotateAxisY();
+	const auto chassisPosition = motorcycleBody->GetPosition();
+
+	ObjectTransformation chassisTransform = graphics.chassis->getTransformation();
+	chassisTransform.position = {
+		static_cast<float>(chassisPosition.GetX()),
+		static_cast<float>(chassisPosition.GetY()),
+		static_cast<float>(chassisPosition.GetZ()) };
+	chassisTransform.orientation = {
+		bodyRotation.GetX(), bodyRotation.GetY(), bodyRotation.GetZ(), bodyRotation.GetW() };
+
+	const ObjectTransformation wheelTransforms[] = {
+		graphics.wheels[0]->getTransformation(),
+		graphics.wheels[1]->getTransformation()
+	};
+
+	const auto createPart = [&](RenderEntity* source, const char* name,
+		const ObjectTransformation& transformation, float mass, Vec3 partAngularVelocity)
+	{
+		VertexBufferModel* model = source->geometry.getModel();
+		if (!model || !source->material)
+			return ECS::Entity{};
+
+		ECS::RenderComponent render;
+		render.model = model;
+		render.material = source->material;
+		ECS::Entity entity = entityRenderManager.create(name, transformation, render);
+		if (auto* renderEntity = entityRenderManager.getRenderEntity(entity))
+			renderEntity->setFlag(RenderObjectFlag::NoVoxelization);
+
+		ECS::RigidBodyComponent rigidBody;
+		rigidBody.motionType = ECS::PhysicsMotionType::Dynamic;
+		rigidBody.mass = mass;
+		rigidBody.friction = 0.8f;
+		rigidBody.restitution = 0.05f;
+		rigidBody.linearDamping = 0.15f;
+		rigidBody.angularDamping = 0.3f;
+		const RVec3 point(transformation.position.x, transformation.position.y, transformation.position.z);
+		const Vec3 velocity = motorcycleBody->GetPointVelocity(point);
+		rigidBody.velocity = { velocity.GetX(), velocity.GetY(), velocity.GetZ() };
+		scene.AddComponent(entity, rigidBody);
+
+		ECS::ColliderComponent collider;
+		collider.type = ECS::ColliderType::Convex;
+		collider.model = model;
+		scene.AddComponent(entity, collider);
+
+		if (!physicsSystem.setAngularVelocity(entity,
+			{ partAngularVelocity.GetX(), partAngularVelocity.GetY(), partAngularVelocity.GetZ() }))
+		{
+			scene.DestroyEntity(entity);
+			return ECS::Entity{};
+		}
+
+		return entity;
+	};
+
+	const ECS::Entity chassis = createPart(graphics.chassis, "Motorcycle wreck chassis", chassisTransform, 210.0f, angularVelocity);
+	const ECS::Entity frontWheel = createPart(graphics.wheels[0], "Motorcycle wreck front wheel", wheelTransforms[0], 20.0f,
+		angularVelocity + wheelAxis * suspension[0].wheelAngularVelocity);
+	const ECS::Entity rearWheel = createPart(graphics.wheels[1], "Motorcycle wreck rear wheel", wheelTransforms[1], 20.0f,
+		angularVelocity + wheelAxis * suspension[1].wheelAngularVelocity);
+
+	if (!scene.IsAlive(chassis) || !scene.IsAlive(frontWheel) || !scene.IsAlive(rearWheel))
+	{
+		if (scene.IsAlive(frontWheel))
+			scene.DestroyEntity(frontWheel);
+		if (scene.IsAlive(rearWheel))
+			scene.DestroyEntity(rearWheel);
+		if (scene.IsAlive(chassis))
+			scene.DestroyEntity(chassis);
+		Logger::logError("Failed to create motorcycle wreck physics");
+		return;
+	}
+
+	Ref<GroupFilterTable> collisionFilter = new GroupFilterTable(3);
+	collisionFilter->DisableCollision(0, 1);
+	collisionFilter->DisableCollision(0, 2);
+	const auto groupId = static_cast<CollisionGroup::GroupID>(chassis.index);
+	if (!physicsSystem.setCollisionGroup(chassis, CollisionGroup(collisionFilter, groupId, 0))
+		|| !physicsSystem.setCollisionGroup(frontWheel, CollisionGroup(collisionFilter, groupId, 1))
+		|| !physicsSystem.setCollisionGroup(rearWheel, CollisionGroup(collisionFilter, groupId, 2)))
+	{
+		scene.DestroyEntity(frontWheel);
+		scene.DestroyEntity(rearWheel);
+		scene.DestroyEntity(chassis);
+		Logger::logError("Failed to set motorcycle wreck collision groups");
+		return;
+	}
+
+	const auto addWheelHinge = [&](ECS::Entity wheel, const ObjectTransformation& transform)
+	{
+		return physicsSystem.addHingeConstraint(chassis, wheel, transform.position,
+			{ wheelAxis.GetX(), wheelAxis.GetY(), wheelAxis.GetZ() },
+			{ wheelNormal.GetX(), wheelNormal.GetY(), wheelNormal.GetZ() }, 0.0f);
+	};
+
+	if (!addWheelHinge(frontWheel, wheelTransforms[0]) || !addWheelHinge(rearWheel, wheelTransforms[1]))
+	{
+		scene.DestroyEntity(frontWheel);
+		scene.DestroyEntity(rearWheel);
+		scene.DestroyEntity(chassis);
+		Logger::logError("Failed to connect motorcycle wreck wheels");
+		return;
+	}
+
+	physics.removeBody(bodyId);
+	motorcycleBody = nullptr;
+	world.removeEntity(graphics.chassis);
+	world.removeEntity(graphics.wheels[0]);
+	world.removeEntity(graphics.wheels[1]);
+	graphics.chassis = nullptr;
+	graphics.wheels[0] = nullptr;
+	graphics.wheels[1] = nullptr;
 }
 
 void ArcadeMotorcycle::initializeGraphics(RenderWorld& world, GraphicsResources& resources, ResourceUploadBatch& batch)
@@ -102,6 +247,10 @@ void ArcadeMotorcycle::update(float delta)
 
 void ArcadeMotorcycle::updatePhysics(float delta)
 {
+	// Jolt only clears accumulated forces on bodies that are being simulated.
+	if (!motorcycleBody || !motorcycleBody->IsActive())
+		return;
+
 	cachePhysicsState();
 
 	updateGrounding(delta);
@@ -116,6 +265,7 @@ void ArcadeMotorcycle::updatePhysics(float delta)
 	applyGroundAdhesion(delta);
 
 	applyDrag(delta);
+	applyLowSpeedGrip(delta);
 
 	clampVelocities();
 }
@@ -148,12 +298,12 @@ void ArcadeMotorcycle::updateGrounding(float delta)
 {
 	updateSuspensionProbe(
 		0,
-		Vec3(0, 0, 0.9f),
+		Vec3(localFrontProbe.x, localFrontProbe.y, localFrontProbe.z),
 		delta);
 
 	updateSuspensionProbe(
 		1,
-		Vec3(0, 0, -0.9f),
+		Vec3(localRearProbe.x, localRearProbe.y, localRearProbe.z),
 		delta);
 
 	frame.grounded =
@@ -171,16 +321,6 @@ void ArcadeMotorcycle::applyStabilization(float delta)
 
 	float speed =
 		abs(frame.linearVelocity.Dot(frame.forward));
-
-	float gripFactor =
-		Clamp(
-			(speed - minimumGripSpeed) /
-			(fullGripSpeed - minimumGripSpeed),
-			0.0f,
-			1.0f);
-
-	if (gripFactor <= 0.0f)
-		return;
 
 	float speedFactor =
 		Clamp(speed / 20.0f, 0.0f, 1.0f);
@@ -213,8 +353,8 @@ void ArcadeMotorcycle::applyStabilization(float delta)
 		std::lerp(1.0f, 0.25f, speedFactor);
 
 	Vec3 torque =
-		axis * uprightStrength * highSpeedCorrection * gripFactor
-		- pitchRollAV * uprightDamping * highSpeedDamping * gripFactor;
+		axis * uprightStrength * highSpeedCorrection
+		- pitchRollAV * uprightDamping * highSpeedDamping;
 
 	motorcycleBody->AddTorque(torque);
 }
@@ -319,46 +459,52 @@ void ArcadeMotorcycle::applySteering(float delta)
 		targetSteer,
 		std::clamp(delta * 8.0f,0.f, 1.f));
 
-	float steerInput =
-		steerCurrent;
+	const Vec3 yawAxis =
+		frame.grounded ? getGroundNormal() : frame.up;
 
-	if (abs(steerInput) < 0.001f)
-		return;
+	const float forwardSpeed = frame.linearVelocity.Dot(frame.forward);
+	const float speed = abs(forwardSpeed);
 
-	float speed =
-		abs(frame.linearVelocity.Dot(frame.forward));
-
-	float speedRatio =
+	// Kinematic bicycle model: yaw rate follows speed and steering angle,
+	// so the rear wheel tracks behind the front instead of the bike spinning around its center.
+	const float speedRatio =
 		Clamp(speed / maxSteerSpeed, 0.0f, 1.0f);
 
-	float lowSpeedFactor =
-		Clamp(speed / 4.0f, 0.0f, 1.0f);
+	const float steerAngle =
+		DegreesToRadians(std::lerp(maxSteerAngle, highSpeedSteerAngle, speedRatio));
 
-	float highSpeedFactor =
-		1.0f - speedRatio;
+	float targetYawRate =
+		steerCurrent * forwardSpeed * tan(steerAngle) / wheelBase;
 
-	float steerFactor =
-		lowSpeedFactor *
-		(0.25f + highSpeedFactor * 0.75f);
+	const float frictionScale =
+		Clamp(getGroundFriction() / 0.5f, 0.5f, 2.0f);
 
-	float steerAmount =
-		steerTorque *
-		steerInput *
-		steerFactor;
+	const float maxGripYawRate =
+		maxLateralAcceleration * frictionScale / max(speed, 1.0f);
+
+	targetYawRate =
+		Clamp(targetYawRate, -maxGripYawRate, maxGripYawRate);
+
+	const float yawRate =
+		frame.angularVelocity.Dot(yawAxis);
+
+	float response =
+		steerResponse;
 
 	if (!frame.grounded)
+		response *= 0.15f;
+
+	const float yawAcceleration =
+		(targetYawRate - yawRate) * min(response, 1.0f / delta);
+
+	const float inverseYawInertia =
+		yawAxis.Dot(motorcycleBody->GetInverseInertia().Multiply3x3(yawAxis));
+
+	if (inverseYawInertia > 0.0f)
 	{
-		steerAmount *= 0.15f;
+		motorcycleBody->AddTorque(
+			yawAxis * (yawAcceleration / inverseYawInertia));
 	}
-
-	motorcycleBody->AddTorque(
-		frame.up * steerAmount);
-
-	float yawVel =
-		frame.angularVelocity.Dot(frame.up);
-
-	motorcycleBody->AddTorque(
-		-frame.up * yawVel * steerDamping);
 }
 
 void ArcadeMotorcycle::applyDrag(float delta)
@@ -391,22 +537,39 @@ void ArcadeMotorcycle::applyDrag(float delta)
 			-lateralVelocity *
 			lateralDrag);
 	}
+}
 
-	if (frame.grounded)
+void ArcadeMotorcycle::applyLowSpeedGrip(float delta)
+{
+	if (!frame.grounded)
+		return;
+
+	const Vec3 normal = getGroundNormal();
+	const Vec3 velocity = motorcycleBody->GetLinearVelocity();
+	const Vec3 surfaceVelocity = velocity - normal * velocity.Dot(normal);
+	const float gripBlend = 1.0f - Clamp(surfaceVelocity.Length() - tractionMinSpeed, 0.0f, 1.0f);
+	if (gripBlend <= 0.0f)
+		return;
+
+	const Vec3 appliedForce = motorcycleBody->GetAccumulatedForce();
+	const Vec3 totalForce = appliedForce + physics.system->GetGravity() * motorcycleMass;
+	const Vec3 surfaceForce = totalForce - normal * totalForce.Dot(normal);
+
+	// Stop tangential motion, including drift caused by gravity or leaned suspension.
+	Vec3 gripForce = -surfaceVelocity * (motorcycleMass / delta) - surfaceForce;
+	if (abs(mForward) >= 0.01f)
 	{
-		float lowSpeedFriction = 30.0f;
-
-		float speed =
-			velocity.Length();
-
-		if (speed < 3.0f &&
-			abs(mForward) < 0.01f)
-		{
-			motorcycleBody->AddForce(
-				-velocity *
-				lowSpeedFriction);
-		}
+		const Vec3 forward = (frame.forward - normal * frame.forward.Dot(normal)).NormalizedOr(frame.forward);
+		gripForce -= forward * gripForce.Dot(forward);
 	}
+
+	const float normalForce = max(0.0f, appliedForce.Dot(normal));
+	const float maxGripForce = max(0.0f, getGroundFriction()) * normalForce;
+	const float forceLength = gripForce.Length();
+	if (forceLength > maxGripForce)
+		gripForce *= maxGripForce / forceLength;
+
+	motorcycleBody->AddForce(gripForce * gripBlend);
 }
 
 void ArcadeMotorcycle::applyTraction(float delta)
@@ -453,9 +616,6 @@ void ArcadeMotorcycle::applyTraction(float delta)
 	if (speed < tractionMinSpeed)
 		return;
 
-	float forwardSpeed =
-		velocity.Dot(frame.forward);
-
 	Vec3 groundForward =
 		frame.forward -
 		groundNormal * frame.forward.Dot(groundNormal);
@@ -463,20 +623,53 @@ void ArcadeMotorcycle::applyTraction(float delta)
 	groundForward =
 		groundForward.NormalizedOr(frame.forward);
 
-	forwardSpeed =
-		velocity.Dot(groundForward);
+	const Vec3 groundRight =
+		groundNormal.Cross(groundForward).NormalizedOr(frame.right);
 
-	Vec3 desiredVelocity =
-		groundForward * forwardSpeed;
+	// Grip is evaluated at the rear contact patch, so the rear follows the heading
+	// while the front carves the turn.
+	const RVec3 rearContact =
+		frame.position +
+		RVec3(frame.rotation * Vec3(localRearProbe.x, localRearProbe.y, localRearProbe.z));
 
-	Vec3 velocityError =
-		desiredVelocity - velocity;
+	const float rearLateralSpeed =
+		motorcycleBody->GetPointVelocity(rearContact).Dot(groundRight);
 
-	motorcycleBody->AddForce(
-		velocityError *
-		tractionStrength *
-		tractionScale *
-		motorcycleMass);
+	// Centripetal feed-forward turns the velocity together with the heading,
+	// the feedback term removes any remaining rear slip.
+	const float centripetalAcceleration =
+		velocity.Dot(groundForward) *
+		motorcycleBody->GetAngularVelocity().Dot(groundNormal);
+
+	const float maxCorrection =
+		maxLateralAcceleration * tractionScale;
+
+	const float lateralCorrection =
+		Clamp(
+			centripetalAcceleration - rearLateralSpeed * min(tractionStrength, 1.0f / delta),
+			-maxCorrection,
+			maxCorrection);
+
+	Vec3 gripForce =
+		groundRight *
+		lateralCorrection *
+		motorcycleMass;
+
+	// The center of mass moves slightly inward of the heading while the rear tracks,
+	// so grip may only bend or slow the velocity, never push it forward.
+	const Vec3 surfaceVelocity =
+		velocity - groundNormal * velocity.Dot(groundNormal);
+
+	const Vec3 travelDirection =
+		surfaceVelocity.NormalizedOr(Vec3::sZero());
+
+	const float alongTravel =
+		gripForce.Dot(travelDirection);
+
+	if (alongTravel > 0.0f)
+		gripForce -= travelDirection * alongTravel;
+
+	motorcycleBody->AddForce(gripForce);
 }
 
 void ArcadeMotorcycle::applyGroundAdhesion(float delta)
@@ -567,6 +760,7 @@ void ArcadeMotorcycle::updateSuspensionProbe(int index, const Vec3& localPos, fl
 		motorcycleBody->GetID());
 
 	suspension[index].grounded = false;
+	suspension[index].compression = 0.0f;
 
 	if (physics.system->GetNarrowPhaseQuery().CastRay(
 		ray,
@@ -588,22 +782,10 @@ void ArcadeMotorcycle::updateSuspensionProbe(int index, const Vec3& localPos, fl
 			suspension[index].compression =
 				compression;
 
-			Vec3 velocity =
-				motorcycleBody->GetPointVelocity(worldPos);
-
-			float verticalVel =
-				velocity.Dot(up);
-
-			float force =
-				compression * springStrength
-				- verticalVel * springDamping;
-
-			motorcycleBody->AddForce(
-				up * force,
-				worldPos);
-
 			suspension[index].contactPoint =
 				ray.GetPointOnRay(hit.mFraction);
+
+			Vec3 contactNormal = Vec3::sAxisY();
 
 			{
 				BodyLockRead lock(
@@ -618,12 +800,31 @@ void ArcadeMotorcycle::updateSuspensionProbe(int index, const Vec3& localPos, fl
 					RVec3 hitPos =
 						ray.GetPointOnRay(hit.mFraction);
 
-					suspension[index].contactNormal =
+					contactNormal =
 						body.GetWorldSpaceSurfaceNormal(
 							hit.mSubShapeID2,
 							hitPos);
 				}
 			}
+
+			suspension[index].contactNormal =
+				contactNormal;
+
+			Vec3 velocity =
+				motorcycleBody->GetPointVelocity(worldPos);
+
+			float verticalVel =
+				velocity.Dot(up);
+
+			float force =
+				compression * springStrength
+				- verticalVel * springDamping;
+
+			// Only the normal part acts on the bike; sideways forces come from tire grip,
+			// otherwise a leaned spring pushes the bike along and speeds it up in turns.
+			motorcycleBody->AddForce(
+				contactNormal * (force * max(0.0f, up.Dot(contactNormal))),
+				worldPos);
 		}
 	}
 }
@@ -715,18 +916,27 @@ void ArcadeMotorcycle::updateGraphics(float dt)
 
 	cachedDirection = Vector3(forward.GetX(), forward.GetY(), forward.GetZ());
 
+	const Vector3 localProbes[] = { localFrontProbe, localRearProbe };
 	for (int i = 0; i < 2; ++i)
 	{
 		auto& s = suspension[i];
 
-		auto smoothPos = s.worldPosition;
-		smoothPos -= pos;
-		smoothPos += Vec3(cachedPosition.x, cachedPosition.y, cachedPosition.z);
+		float& compression = graphics.wheelCompression[i];
+		if (!graphics.suspensionInitialized)
+			compression = s.compression;
+		else
+			compression += (s.compression - compression) * smooth;
 
-		Vector3 pos(
-			smoothPos.GetX(),
-			smoothPos.GetY(),
-			smoothPos.GetZ());
+		const Vector3& probe = localProbes[i];
+		const Vec3 wheelOffset = rot * Vec3(
+			probe.x,
+			probe.y - (hoverHeight - 0.65f - compression),
+			probe.z);
+
+		Vector3 pos = cachedPosition + Vector3(
+			wheelOffset.GetX(),
+			wheelOffset.GetY(),
+			wheelOffset.GetZ());
 
 
 		Quat rot = s.wheelRotation;
@@ -744,6 +954,7 @@ void ArcadeMotorcycle::updateGraphics(float dt)
 		graphics.wheels[i]->setScale(
 			Vector3(0.2f, 0.35f, 0.35f));
 	}
+	graphics.suspensionInitialized = true;
 }
 
 /*
@@ -859,6 +1070,9 @@ bool ArcadeMotorcycle::keyPressed(int key)
 	default:
 		return false;
 	}
+
+	if (motorcycleBody && physics.system)
+		physics.system->GetBodyInterface().ActivateBody(motorcycleBody->GetID());
 
 	return true;
 }

@@ -7,7 +7,7 @@ class FreeCamera : public CameraHandler
 {
 public:
 
-	FreeCamera(Camera& camera);
+	FreeCamera(Camera& camera, bool initializeYaw = true);
 
 	void update(float time) override;
 

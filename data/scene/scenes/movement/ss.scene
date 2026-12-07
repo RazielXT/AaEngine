@@ -102,7 +102,7 @@
             <rotation qx="0" qy="0" qz="0" qw="1" />
             <entity name="Plane01" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Plane01.mesh">
                 <userData>
-                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>tree</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
 </userData>
                 <subentities>
                     <subentity index="0" materialName="WhiteConcrete" />
@@ -349,7 +349,7 @@
             <rotation qx="0" qy="0" qz="0" qw="1" />
             <entity name="Plane02" renderQueue="queue9+1" castShadows="true" receiveShadows="true" meshFile="Plane02.mesh">
                 <userData>
-                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>conv</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
+                    <![CDATA[<PhysicalBody><Identifier>0</Identifier><ObjectModifier>Regular</ObjectModifier><BodyType>tree</BodyType><MaterialID>0</MaterialID><Mass>0</Mass><Type>0</Type><Amaker>false</Amaker><Actions></Actions><Aonstart></Aonstart><Extension></Extension></PhysicalBody>]]>
 </userData>
                 <subentities>
                     <subentity index="0" materialName="WhiteConcrete" />

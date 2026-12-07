@@ -10,7 +10,14 @@
 #include "Physics/PhysicsUpdater.h"
 
 class PhysicsManager;
+class PhysicsSystem;
+class EntityRenderManager;
 struct GraphicsResources;
+
+namespace ECS
+{
+	class Scene;
+}
 
 struct Wheel
 {
@@ -28,6 +35,7 @@ public:
 
 	void initialize(RenderWorld&, GraphicsResources& resources, ResourceUploadBatch& batch);
 	void setPositionOrientation(Vector3, Quaternion);
+	void detachAsWreck(ECS::Scene&, EntityRenderManager&, PhysicsSystem&, RenderWorld&);
 
 	void update(float delta);
 	void updatePhysics(float delta) override;
@@ -50,14 +58,17 @@ private:
 
 	struct MotorcycleGraphics
 	{
-		RenderEntity* chassis;
-		RenderEntity* wheels[2];
+		RenderEntity* chassis{};
+		RenderEntity* wheels[2]{};
+		float wheelCompression[2]{};
+		bool suspensionInitialized = false;
 	};
 	MotorcycleGraphics graphics;
 
 	PhysicsManager& physics;
+	RenderWorld* renderWorld{};
 
-	JPH::Body* motorcycleBody;							///< The vehicle
+	JPH::Body* motorcycleBody{};							///< The vehicle
 
 	struct SuspensionPoint
 	{
@@ -112,15 +123,16 @@ private:
 	float uprightStrength = 220.0f;
 	float uprightDamping = 35.0f;
 	float angularClamp = 8.0f;
-	float minimumGripSpeed = 2.0f;
-	float fullGripSpeed = 7.0f;
 
-	float steerTorque = 420.0f;
-	float steerDamping = 25.0f;
 	float maxSteerSpeed = 35.0f;
+	float maxSteerAngle = 30.0f;
+	float highSpeedSteerAngle = 12.0f;
+	float wheelBase = 1.8f;
+	float steerResponse = 12.0f;
+	float maxLateralAcceleration = 22.0f;
 	float steerCurrent = 0.0f;
 
-	float tractionStrength = 3.0f;
+	float tractionStrength = 30.0f;
 	float tractionMinSpeed = 2.0f;
 	float groundAdhesion = 0.08f;
 	float maxGroundAdhesionAcceleration = 35.0f;
@@ -155,6 +167,7 @@ private:
 	void applyDrive(float delta);
 	void applySteering(float delta);
 	void applyDrag(float delta);
+	void applyLowSpeedGrip(float delta);
 	void applyTraction(float delta);
 	void applyGroundAdhesion(float delta);
 	void clampVelocities();

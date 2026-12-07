@@ -322,6 +322,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	temporalParams.HistoryValid = reservoirHistoryValid;
 	temporalParams.TexIdDepthPrev = depthPrev.texture->view.srvHeapIndex;
 	temporalParams.TexIdNormalPrev = normalPrev.texture->view.srvHeapIndex;
+	temporalParams.JitterDelta = ctx.camera->getJitterDelta();
 
 	auto skyBuffer = provider.resources.shaderBuffers.GetCbufferResource("SkyParamsBuffer");
 	restirTemporalCS.dispatch(commands.commandList, temporalParams, sceneVoxelInfo.data[provider.params.frameIndex]->GpuAddress(), skyBuffer.data[provider.params.frameIndex]->GpuAddress(),

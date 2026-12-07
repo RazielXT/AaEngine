@@ -382,10 +382,28 @@ void Camera::setPixelOffset(XMFLOAT2 offset, XMUINT2 viewportSize)
 
 	// Calculate the inverse of the translation matrix
 	m_PixelOffsetMatrixInv = XMMatrixInverse(nullptr, m_PixelOffsetMatrix);
+
+	// Screen-space shift of rendered content in pixels (NDC y points up, pixel y down).
+	// A pixel shows the unjittered point (pixel - shift), so the previous pixel of the same point
+	// is pixel + motion + (previousShift - currentShift).
+	XMFLOAT2 shift = { translateX * 0.5f * viewportSize.x, -translateY * 0.5f * viewportSize.y };
+	m_JitterDelta = { m_PixelShift.x - shift.x, m_PixelShift.y - shift.y };
+	m_PixelShift = shift;
+}
+
+XMFLOAT2 Camera::getJitterDelta() const
+{
+	return m_JitterDelta;
 }
 
 void Camera::clearPixelOffset()
 {
+	// Moving from the last jittered frame to no jitter is a shift too, applied once; afterwards 0
+	m_JitterDelta = m_PixelShift;
+	m_PixelShift = {};
+
+	if (hasOffset)
+		dirty = true; // rebuild view-projection without the offset
 	hasOffset = false;
 }
 

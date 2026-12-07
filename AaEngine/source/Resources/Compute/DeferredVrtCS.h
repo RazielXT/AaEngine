@@ -93,6 +93,7 @@ public:
 		UINT HistoryValid;
 		UINT TexIdDepthPrev;
 		UINT TexIdNormalPrev;
+		XMFLOAT2 JitterDelta;
 	};
 
 	void dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS voxelInfo, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, ID3D12Resource* reservoirs, ID3D12Resource* prevReservoirs, ID3D12Resource* accumulatedResults);

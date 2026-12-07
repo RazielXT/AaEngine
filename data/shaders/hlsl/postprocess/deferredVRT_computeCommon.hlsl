@@ -86,10 +86,9 @@ float3 DeferredVrtSkyColor(float3 dir)
 
 uint2 ResolveSourcePixel(uint2 pixel, uint2 viewportSize, uint2 sourceSize)
 {
-	// Align with the half-res linear depth (linearDepthDownsample2 / DS2x): use the TOP-LEFT
-	// full-res texel (2*p) of each 2x2 block instead of the half-res pixel center (2*p+1).
-	float2 uv = float2(pixel) / float2(viewportSize);
-	return min(uint2(uv * float2(sourceSize)), sourceSize - 1);
+	// Align with the half-res linear depth (deferredVRT_initDepth): use the TOP-LEFT full-res
+	// texel (2*p) of each 2x2 block. Integer mapping stays exact for odd full-res sizes too.
+	return min(pixel * 2, sourceSize - 1);
 }
 
 float LoadDeferredVrtDepth(uint2 pixel, uint2 viewportSize, uint TexIdDepth)

@@ -39,8 +39,20 @@ float4 BilateralUpsample(
 			weights[i] = 0;
 		}
 
-	const float NoiseFilterStrength = 0.01;
-	float TotalWeight = dot(weights, 1.0) + NoiseFilterStrength;
+	float TotalWeight = dot(weights, 1.0);
+
+	// No tap on this surface (thin/jittered edges): use the closest-depth tap instead of
+	// dividing by a tiny weight, which used to fade the result toward black
+	if (TotalWeight < 1e-3)
+	{
+		float4 diff = abs(HiDepth - LowDepths);
+		int best = 0;
+		[unroll]
+		for (int j = 1; j < 4; j++)
+			if (diff[j] < diff[best])
+				best = j;
+		return LowColors[best];
+	}
 
 	float4 WeightedSum = 0;
 	WeightedSum += LowColors[0] * weights.x;
@@ -53,46 +65,35 @@ float4 BilateralUpsample(
 
 float4 PS_UpsampleDepthAware(VS_OUTPUT input) : SV_Target
 {
-	float2 pixel = input.Position.xy; // high-res pixel coord
-	float2 lowPixel = pixel * 0.5; // map to low-res pixel space
-	float2 base = floor(lowPixel - 0.5) + 0.5; // snap to texel center
-	float2 lowInvSize = 2 * ViewportSizeInverse;
+	// Integer addressing: low texel i holds the GI/depth of full-res texel 2*i (top-left of its block,
+	// see deferredVRT_initDepth). The 2x2 low taps around full pixel n are i0 = n/2 and i0 + 1, i.e. full
+	// texels 2*i0 <= n <= 2*i0 + 2. Uses the actual low-res size, which is floor(full/2) for odd render sizes.
+	int2 pixel = int2(input.Position.xy);
 
-	// Shift taps by half a full-res texel so the full-res normal taps (HighNormal) land on the
-	// TOP-LEFT full-res texel (2*n) of each half-res block, matching linearDepthDownsample2 (DS2x)
-	// and the VGI ray-start sampling. Half-res color/depth taps still resolve to texel n.
-	float2 texelAlign = -0.5 * ViewportSizeInverse;
+	uint lowWidth, lowHeight, highWidth, highHeight;
+	LowColor.GetDimensions(lowWidth, lowHeight);
+	HighNormal.GetDimensions(highWidth, highHeight);
+	int2 lowMax = int2(lowWidth, lowHeight) - 1;
+	int2 highMax = int2(highWidth, highHeight) - 1;
 
-	// Convert back to UVs
-	float2 uvTL = base * lowInvSize + texelAlign;
-	float2 uvTR = (base + float2(1,0)) * lowInvSize + texelAlign;
-	float2 uvBL = (base + float2(0,1)) * lowInvSize + texelAlign;
-	float2 uvBR = (base + float2(1,1)) * lowInvSize + texelAlign;
-	float2 uv = input.TexCoord.xy;
+	int2 i0 = pixel >> 1;
+	const int2 offsets[4] = { int2(0, 0), int2(1, 0), int2(0, 1), int2(1, 1) };
 
-	// Sample colors
 	float4 lowColors[4];
-	lowColors[0] = LowColor.Sample(PointSampler, uvTL);
-	lowColors[1] = LowColor.Sample(PointSampler, uvTR);
-	lowColors[2] = LowColor.Sample(PointSampler, uvBL);
-	lowColors[3] = LowColor.Sample(PointSampler, uvBR);
-
-	// Sample depths
 	float4 LowDepths;
-	LowDepths.x = LowDepth.Sample(PointSampler, uvTL);
-	LowDepths.y = LowDepth.Sample(PointSampler, uvTR);
-	LowDepths.z = LowDepth.Sample(PointSampler, uvBL);
-	LowDepths.w = LowDepth.Sample(PointSampler, uvBR);
-
-	float refDepth = HighDepth.Sample(PointSampler, uv);
-
 	float3 lowNormals[4];
-	lowNormals[0] = normalize(HighNormal.Sample(PointSampler, uvTL).xyz);
-	lowNormals[1] = normalize(HighNormal.Sample(PointSampler, uvTR).xyz);
-	lowNormals[2] = normalize(HighNormal.Sample(PointSampler, uvBL).xyz);
-	lowNormals[3] = normalize(HighNormal.Sample(PointSampler, uvBR).xyz);
 
-	float3 refNormal = normalize(HighNormal.Sample(PointSampler, uv).xyz);
+	[unroll]
+	for (int i = 0; i < 4; i++)
+	{
+		int2 lowPixel = min(i0 + offsets[i], lowMax);
+		lowColors[i] = LowColor.Load(int3(lowPixel, 0));
+		LowDepths[i] = LowDepth.Load(int3(lowPixel, 0));
+		lowNormals[i] = normalize(HighNormal.Load(int3(min(lowPixel * 2, highMax), 0)).xyz);
+	}
+
+	float refDepth = HighDepth.Load(int3(pixel, 0));
+	float3 refNormal = normalize(HighNormal.Load(int3(pixel, 0)).xyz);
 
 	return BilateralUpsample(refDepth, refNormal, LowDepths, lowNormals, lowColors);
 }

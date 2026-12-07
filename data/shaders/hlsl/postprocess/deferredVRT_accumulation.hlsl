@@ -2,6 +2,8 @@
 #include "deferredVRT_denoiseCommon.hlsl"
 
 float2 ViewportSizeInverse;
+// Jitter change in full-res render pixels (Camera::getJitterDelta), motion vectors don't contain it
+float2 JitterDelta;
 
 Texture2D currentRays : register(t0);
 Texture2D accumulatedRays : register(t1);
@@ -108,7 +110,7 @@ PSOutput PSMain(VS_OUTPUT input)
 	if (age < 0.5f)
 		return output;
 
-	float2 motionPixels = motionVectors.Load(int3(input.Position.xy * 2, 0));
+	float2 motionPixels = motionVectors.Load(int3(input.Position.xy * 2, 0)) + JitterDelta;
 	float2 motionUV = motionPixels * ViewportSizeInverse * 0.5f;
 
 	int3 guideCoord = int3(int2(input.Position.xy) * 2, 0);

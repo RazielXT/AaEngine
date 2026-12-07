@@ -2,16 +2,15 @@
 
 float2 ViewportSizeInverse;
 
-SamplerState LinearBorderSampler : register(s0);
-SamplerState PointSampler : register(s1);
-
 Texture2D colorTex : register(t0);
-Texture2D<float> depthMap : register(t1);
+// Half-res linear depth used by UpsampleDepthAware (texel p = full-res texel 2p). Using the same
+// guide and rejection as the upsample keeps blurred GI on surfaces the upsample will accept.
+Texture2D<float> lowDepthMap : register(t1);
 Texture2D<float4> normalMap : register(t2);
 Texture2D<float> noiseTex : register(t3);
 
-// Relaxed bilateral parameters compared to accumulation (DepthSigma=0.1, NormalPower=8)
-static const float DepthSigma = 0.05f;
+static const float DepthSigma = 0.05f;     // relative linear depth
+static const float DepthReject = 0.02f;    // absolute linear depth, same as the upsample threshold
 static const float NormalPower = 2.0f;
 
 // Tap spacing (in half-res texels) is driven by the measured relative noise of the history
@@ -28,38 +27,41 @@ static const float MinStepScale = 0.15f;
 #define KERNEL_RADIUS 4
 static const float spatialKernel[9] = { 0.028, 0.066, 0.124, 0.179, 0.206, 0.179, 0.124, 0.066, 0.028 };
 
-float BilateralWeight(float refDepth, float3 refNormal, float sampleDepth, float3 sampleNormal, float spatialWeight)
+float GeometryWeight(float refDepth, float3 refNormal, int2 texel, int2 highMax)
 {
-	float depthDiff = abs(refDepth - sampleDepth) / max(refDepth, 1e-5f);
-	float depthWeight = exp(-depthDiff / DepthSigma);
+	float sampleDepth = lowDepthMap.Load(int3(texel, 0));
+	float depthDiff = abs(refDepth - sampleDepth);
+	if (depthDiff > DepthReject)
+		return 0.0f;
 
-	float normalWeight = pow(saturate(dot(refNormal, sampleNormal)), NormalPower);
-
-	return spatialWeight * depthWeight * normalWeight;
+	float3 sampleNormal = normalMap.Load(int3(min(texel * 2, highMax), 0)).rgb;
+	return exp(-depthDiff / max(refDepth * DepthSigma, 1e-5f)) * pow(saturate(dot(refNormal, sampleNormal)), NormalPower);
 }
 
 float4 PSMain(VS_OUTPUT input) : SV_TARGET
 {
 #ifdef BLUR_VERTICAL
-	float2 dir = float2(0, 1);
+	const int axis = 1;
 #else
-	float2 dir = float2(1, 0);
+	const int axis = 0;
 #endif
 
-	float relativeNoise = noiseTex.Load(int3(input.Position.xy, 0));
+	int2 pixel = int2(input.Position.xy);
+	float4 center = colorTex.Load(int3(pixel, 0));
+
+	float relativeNoise = noiseTex.Load(int3(pixel, 0));
 	float stepScale = min(relativeNoise * NoiseToStepScale, MaxStepScale);
 	if (stepScale < MinStepScale)
-		return colorTex.Load(int3(input.Position.xy, 0));
+		return center;
 
-	float2 step = dir * ViewportSizeInverse * stepScale;
+	uint lowWidth, lowHeight, highWidth, highHeight;
+	colorTex.GetDimensions(lowWidth, lowHeight);
+	normalMap.GetDimensions(highWidth, highHeight);
+	int lowMax = (axis == 0 ? int(lowWidth) : int(lowHeight)) - 1;
+	int2 highMax = int2(highWidth, highHeight) - 1;
 
-	// The GI color is half-res (texel p == top-left full-res texel 2*p, matching the trace and
-	// linearDepthDownsample2). The full-res depth/normal guide must sample that same texel 2*p,
-	// not the half-res pixel center (which point-samples full-res texel 2*p+1).
-	float2 depthUvOffset = -0.25f * ViewportSizeInverse;
-
-	float refDepth = depthMap.Sample(PointSampler, input.TexCoord + depthUvOffset).r;
-	float3 refNormal = normalMap.Sample(PointSampler, input.TexCoord + depthUvOffset).rgb;
+	float refDepth = lowDepthMap.Load(int3(pixel, 0));
+	float3 refNormal = normalMap.Load(int3(min(pixel * 2, highMax), 0)).rgb;
 
 	float4 weightedSum = 0;
 	float totalWeight = 0;
@@ -67,16 +69,28 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	[unroll]
 	for (int i = -KERNEL_RADIUS; i <= KERNEL_RADIUS; i++)
 	{
-		float2 sampleUV = input.TexCoord + step * i;
-		float4 color = colorTex.Sample(LinearBorderSampler, sampleUV);
+		// Fractional tap position split into its two texels, each with its own geometry weight,
+		// instead of a bilinear color fetch that blends across an edge under a single depth test
+		float pos = float(pixel[axis]) + i * stepScale;
+		int t0 = int(floor(pos));
+		float f = pos - t0;
 
-		float sampleDepth = depthMap.Sample(PointSampler, sampleUV + depthUvOffset).r;
-		float3 sampleNormal = normalMap.Sample(PointSampler, sampleUV + depthUvOffset).rgb;
+		[unroll]
+		for (int k = 0; k < 2; k++)
+		{
+			int t = t0 + k;
+			float lerpWeight = k == 0 ? 1.0f - f : f;
+			if (lerpWeight <= 0.0f || t < 0 || t > lowMax)
+				continue;
 
-		float w = BilateralWeight(refDepth, refNormal, sampleDepth, sampleNormal, spatialKernel[i + KERNEL_RADIUS]);
-		weightedSum += color * w;
-		totalWeight += w;
+			int2 texel = pixel;
+			texel[axis] = t;
+
+			float w = spatialKernel[i + KERNEL_RADIUS] * lerpWeight * GeometryWeight(refDepth, refNormal, texel, highMax);
+			weightedSum += colorTex.Load(int3(texel, 0)) * w;
+			totalWeight += w;
+		}
 	}
 
-	return weightedSum / max(totalWeight, 1e-5f);
+	return totalWeight > 1e-5f ? weightedSum / totalWeight : center;
 }

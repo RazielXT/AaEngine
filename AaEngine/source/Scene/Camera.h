@@ -61,6 +61,11 @@ public:
 	void setPixelOffset(XMFLOAT2 offset, XMUINT2 viewportSize);
 	void clearPixelOffset();
 
+	// Change of the jitter between the previous and current setPixelOffset, in render pixels:
+	// previous-frame pixel of a surface = current pixel + motion vector + getJitterDelta().
+	// Motion vectors are jitter-free, so history stored in jittered screen space needs this.
+	XMFLOAT2 getJitterDelta() const;
+
 	void restoreYawPitchFromDirection();
 
 	struct Params
@@ -98,6 +103,8 @@ private:
 
 	bool hasOffset = false;
 	XMFLOAT2 m_PixelOffset;
+	XMFLOAT2 m_PixelShift{};
+	XMFLOAT2 m_JitterDelta{};
 	XMMATRIX m_PixelOffsetMatrix;
 	XMMATRIX m_PixelOffsetMatrixInv;
 };

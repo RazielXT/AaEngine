@@ -55,6 +55,8 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 	auto& fsr = provider.renderSystem.upscale.fsr;
 	if (fsr.enabled())
 		ctx.camera->setPixelOffset(fsr.getJitter(), fsr.getRenderSize());
+	if (!dlss.enabled() && !fsr.enabled())
+		ctx.camera->clearPixelOffset();
 
 	if (terrain)
 	{
@@ -107,4 +109,9 @@ void PrepareFrameTask::prepareMotionVectors(RenderContext& ctx)
 
 	XMStoreFloat4x4((DirectX::XMFLOAT4X4*)&reprojectionData, XMMatrixTranspose(jitteredReprojectionMatrix));
 	provider.resources.materials.getMaterial("AccumulateReflections")->SetParameter("ReprojectionMatrix", &reprojectionData._11, 16);
+
+	// VGI history is stored in jittered screen space too, its reprojection adds the jitter change
+	auto jitterDelta = ctx.camera->getJitterDelta();
+	provider.resources.materials.getMaterial("DeferredVRT_AgeUpdate")->SetParameter("JitterDelta", &jitterDelta.x, 2);
+	provider.resources.materials.getMaterial("DeferredVRT_Accumulation")->SetParameter("JitterDelta", &jitterDelta.x, 2);
 }

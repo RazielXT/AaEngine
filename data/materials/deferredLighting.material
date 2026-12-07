@@ -33,6 +33,16 @@ material DeferredVRT : : PostProcess
 	}
 }
 
+material DeferredVRT_InitDepth : PostProcess
+{
+	pixel_shader
+	{
+		file postprocess/deferredVRT_initDepth.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+}
+
 material DeferredVRT_Accumulation : PostProcess
 {
 	pixel_shader

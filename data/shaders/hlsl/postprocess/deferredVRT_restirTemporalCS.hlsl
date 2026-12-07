@@ -15,6 +15,7 @@ cbuffer CB0 : register(b0)
 	uint HistoryValid;
 	uint TexIdDepthPrev;
 	uint TexIdNormalPrev;
+	float2 JitterDelta; // jitter change in full-res render pixels, motion vectors don't contain it
 };
 
 // Disabled switches become a runtime condition that is never true (C++ passes HistoryValid 0/1)
@@ -53,7 +54,7 @@ bool PickPreviousPixel(uint2 pixel, float refDepth, float3 refNormal, out int2 p
 	Texture2D<float> depthPrev = ResourceDescriptorHeap[TexIdDepthPrev];
 	Texture2D<float4> normalPrev = ResourceDescriptorHeap[TexIdNormalPrev];
 
-	float2 motionPixels = motionTex.Load(int3(pixel * 2, 0)); // full-res pixels, current -> previous
+	float2 motionPixels = motionTex.Load(int3(pixel * 2, 0)) + JitterDelta; // full-res pixels, current -> previous
 	float2 prevPos = float2(pixel) + motionPixels * 0.5f;
 	int2 base = int2(floor(prevPos));
 	float2 f = prevPos - base;

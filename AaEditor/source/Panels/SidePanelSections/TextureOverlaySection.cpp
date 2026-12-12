@@ -67,15 +67,15 @@ void TextureOverlaySection::draw()
 				float max = 256.0f;
 				float epsilon = range.y > 1.0f ? 0.01f : 0.0001f;
 
-				if (ImGui::DragFloat2("Range min max", &range.x, epsilon * 10.f, 0.0f, max, "%.4f"))
+				if (ImGui::DragFloat2("Range min max", &range.x, epsilon * 10.f, -max, max, "%.4f"))
 				{
 					auto last = overlayTask.getRemapMinMax();
 
 					if (range.x != last.x && range.x > range.y - epsilon)
-						range.y = std::clamp(range.x + epsilon, 0.0f, max);
+						range.y = std::clamp(range.x + epsilon, -max, max);
 
 					if (range.y != last.y && range.y < range.x + epsilon)
-						range.x = std::clamp(range.y - epsilon, 0.0f, max);
+						range.x = std::clamp(range.y - epsilon, -max, max);
 
 					overlayTask.setRemapMinMax(range);
 				}

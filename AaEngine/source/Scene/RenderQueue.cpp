@@ -107,6 +107,7 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 	AssignedMaterial* lastMaterial{};
 
 	MaterialDataStorage storage;
+	MaterialDataStorage storageDefault;
 
 	for (auto& entry : entities)
 	{
@@ -133,6 +134,7 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 				entry.material->LoadMaterialConstants(storage);
 				entry.material->UpdatePerFrame(storage, constants);
 				entry.material->BindTextures(commandList);
+				storageDefault = storage;
 			}
 		}
 
@@ -152,6 +154,9 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 
 		lastMaterialBase = entry.base;
 		lastMaterial = entry.material;
+
+		if (entry.materialOverride)
+			storage = storageDefault;
 	}
 }
 

@@ -1,3 +1,5 @@
+#pragma once
+
 float3 ReconstructWorldPosition(float2 uv, float depth, float4x4 InvViewProjectionMatrix)
 {
 	// Convert UV to clip-space XY

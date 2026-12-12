@@ -322,11 +322,11 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	temporalParams.HistoryValid = reservoirHistoryValid;
 	temporalParams.TexIdDepthPrev = depthPrev.texture->view.srvHeapIndex;
 	temporalParams.TexIdNormalPrev = normalPrev.texture->view.srvHeapIndex;
-	temporalParams.JitterDelta = ctx.camera->getJitterDelta();
 
 	auto skyBuffer = provider.resources.shaderBuffers.GetCbufferResource("SkyParamsBuffer");
+	auto reprojectionBuffer = provider.resources.shaderBuffers.GetCbufferResource("VgiReprojection");
 	restirTemporalCS.dispatch(commands.commandList, temporalParams, sceneVoxelInfo.data[provider.params.frameIndex]->GpuAddress(), skyBuffer.data[provider.params.frameIndex]->GpuAddress(),
-		reservoirs[reservoirIndex].Get(), reservoirs[reservoirIndex ^ 1].Get(), accumulatedResults.Get());
+		reprojectionBuffer.data[provider.params.frameIndex]->GpuAddress(), reservoirs[reservoirIndex].Get(), reservoirs[reservoirIndex ^ 1].Get(), accumulatedResults.Get());
 	uavBarrier(commands.commandList, reservoirs[reservoirIndex].Get());
 
 	marker.move("VgiRestirSpatial", PixColor::CompositorCompute);

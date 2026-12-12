@@ -9,6 +9,7 @@
 
 PrepareFrameTask::PrepareFrameTask(RenderProvider provider, RenderWorld& w, ShadowMaps& shadows) : shadowMaps(shadows), CompositorTask(provider, w)
 {
+	vgiReprojectionBuffer = provider.resources.shaderBuffers.CreateCbufferResource(sizeof(VgiReprojectionData), "VgiReprojection");
 }
 
 PrepareFrameTask::~PrepareFrameTask()
@@ -110,8 +111,24 @@ void PrepareFrameTask::prepareMotionVectors(RenderContext& ctx)
 	XMStoreFloat4x4((DirectX::XMFLOAT4X4*)&reprojectionData, XMMatrixTranspose(jitteredReprojectionMatrix));
 	provider.resources.materials.getMaterial("AccumulateReflections")->SetParameter("ReprojectionMatrix", &reprojectionData._11, 16);
 
-	// VGI history is stored in jittered screen space too, its reprojection adds the jitter change
-	auto jitterDelta = ctx.camera->getJitterDelta();
-	provider.resources.materials.getMaterial("DeferredVRT_AgeUpdate")->SetParameter("JitterDelta", &jitterDelta.x, 2);
-	provider.resources.materials.getMaterial("DeferredVRT_Accumulation")->SetParameter("JitterDelta", &jitterDelta.x, 2);
+	prepareVgiReprojection(ctx);
+}
+
+void PrepareFrameTask::prepareVgiReprojection(RenderContext& ctx)
+{
+	// Same jittered view-projection the scene (and so the depth buffer) is rendered with
+	XMMATRIX viewProjection = XMMatrixMultiply(ctx.camera->getViewMatrix(), ctx.camera->getProjectionMatrix());
+	XMMATRIX prev = hasPrevViewProjection ? XMLoadFloat4x4(&prevViewProjection) : viewProjection;
+
+	VgiReprojectionData data{};
+	XMStoreFloat4x4(&data.InvViewProjection, XMMatrixTranspose(XMMatrixInverse(nullptr, viewProjection)));
+	XMStoreFloat4x4(&data.PrevViewProjection, XMMatrixTranspose(prev));
+	XMStoreFloat4x4(&data.PrevInvViewProjection, XMMatrixTranspose(XMMatrixInverse(nullptr, prev)));
+	data.CameraPosition = ctx.camera->getPosition();
+	data.JitterDelta = ctx.camera->getJitterDelta();
+
+	memcpy(vgiReprojectionBuffer.data[provider.params.frameIndex]->Memory(), &data, sizeof(data));
+
+	XMStoreFloat4x4(&prevViewProjection, viewProjection);
+	hasPrevViewProjection = true;
 }

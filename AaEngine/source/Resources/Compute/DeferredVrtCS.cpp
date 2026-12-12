@@ -62,7 +62,7 @@ void DeferredVrtCollectRaysCS::dispatch(ID3D12GraphicsCommandList* commandList, 
 	commandList->Dispatch((params.ViewportSize.x + 7) / 8, (params.ViewportSize.y + 7) / 8, 1);
 }
 
-void DeferredVrtRestirTemporalCS::dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS voxelInfo, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, ID3D12Resource* reservoirs, ID3D12Resource* prevReservoirs, ID3D12Resource* accumulatedResults)
+void DeferredVrtRestirTemporalCS::dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, D3D12_GPU_VIRTUAL_ADDRESS voxelInfo, D3D12_GPU_VIRTUAL_ADDRESS skyInfo, D3D12_GPU_VIRTUAL_ADDRESS reprojectionInfo, ID3D12Resource* reservoirs, ID3D12Resource* prevReservoirs, ID3D12Resource* accumulatedResults)
 {
 	commandList->SetPipelineState(pipelineState.Get());
 	commandList->SetComputeRootSignature(signature);
@@ -70,9 +70,10 @@ void DeferredVrtRestirTemporalCS::dispatch(ID3D12GraphicsCommandList* commandLis
 	commandList->SetComputeRoot32BitConstants(0, sizeof(params) / sizeof(UINT), &params, 0);
 	commandList->SetComputeRootConstantBufferView(1, voxelInfo);
 	commandList->SetComputeRootConstantBufferView(2, skyInfo);
-	commandList->SetComputeRootUnorderedAccessView(3, reservoirs->GetGPUVirtualAddress());
-	commandList->SetComputeRootUnorderedAccessView(4, prevReservoirs->GetGPUVirtualAddress());
-	commandList->SetComputeRootUnorderedAccessView(5, accumulatedResults->GetGPUVirtualAddress());
+	commandList->SetComputeRootConstantBufferView(3, reprojectionInfo);
+	commandList->SetComputeRootUnorderedAccessView(4, reservoirs->GetGPUVirtualAddress());
+	commandList->SetComputeRootUnorderedAccessView(5, prevReservoirs->GetGPUVirtualAddress());
+	commandList->SetComputeRootUnorderedAccessView(6, accumulatedResults->GetGPUVirtualAddress());
 
 	commandList->Dispatch((params.ViewportSize.x + 7) / 8, (params.ViewportSize.y + 7) / 8, 1);
 }

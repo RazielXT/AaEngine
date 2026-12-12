@@ -1,5 +1,6 @@
 #include "deferredVRT_restirCommon.hlsl"
 #include "deferredVRT_denoiseCommon.hlsl"
+#include "deferredVRT_reprojectCommon.hlsl"
 
 cbuffer CB0 : register(b0)
 {
@@ -15,7 +16,6 @@ cbuffer CB0 : register(b0)
 	uint HistoryValid;
 	uint TexIdDepthPrev;
 	uint TexIdNormalPrev;
-	float2 JitterDelta; // jitter change in full-res render pixels, motion vectors don't contain it
 };
 
 // Disabled switches become a runtime condition that is never true (C++ passes HistoryValid 0/1)
@@ -34,28 +34,35 @@ cbuffer SkyParamsBuffer : register(b2)
 	SkyParams Sky;
 }
 
+cbuffer VgiReprojection : register(b3)
+{
+	VgiReprojectionParams Reproj;
+};
+
 SamplerState LinearSampler : register(s0);
 
 RWStructuredBuffer<DeferredVrtReservoir> Reservoirs : register(u0);
 RWStructuredBuffer<DeferredVrtReservoir> PrevReservoirs : register(u1);
 RWStructuredBuffer<DeferredVrtAccumulatedResult> AccumulatedResults : register(u2);
 
-// Geometry match for reprojected taps (same test as the age pass)
-static const float ReprojectDepthSigma = 0.3f;
-static const float ReprojectNormalPower = 4.0f;
-static const float ReprojectAcceptance = 0.1f;
-
 // Picks one of the 4 previous-frame pixels around the reprojected position, with probability given
-// by its bilinear weight among the taps on the same surface. Unlike nearest-pixel reprojection this
-// doesn't copy one reservoir into a block of pixels while the camera moves.
-bool PickPreviousPixel(uint2 pixel, float refDepth, float3 refNormal, out int2 prevPixel)
+// by its bilinear weight among the taps on the same surface (VgiHistoryMatches, same test as the age
+// and accumulation passes). Unlike nearest-pixel reprojection this doesn't copy one reservoir into
+// a block of pixels while the camera moves.
+bool PickPreviousPixel(uint2 pixel, float depth, float3 normal, out int2 prevPixel)
 {
 	Texture2D<float2> motionTex = ResourceDescriptorHeap[TexIdMotion];
 	Texture2D<float> depthPrev = ResourceDescriptorHeap[TexIdDepthPrev];
 	Texture2D<float4> normalPrev = ResourceDescriptorHeap[TexIdNormalPrev];
 
-	float2 motionPixels = motionTex.Load(int3(pixel * 2, 0)) + JitterDelta; // full-res pixels, current -> previous
-	float2 prevPos = float2(pixel) + motionPixels * 0.5f;
+	uint fullWidth, fullHeight;
+	depthPrev.GetDimensions(fullWidth, fullHeight);
+	float2 fullSize = float2(fullWidth, fullHeight);
+
+	float2 motionPixels = motionTex.Load(int3(pixel * 2, 0)); // full-res pixels, current -> previous
+	VgiSurface surface = VgiCurrentSurface(Reproj, int2(pixel), depth, normal, motionPixels, fullSize);
+
+	float2 prevPos = float2(pixel) + (motionPixels + Reproj.JitterDelta) * 0.5f;
 	int2 base = int2(floor(prevPos));
 	float2 f = prevPos - base;
 
@@ -73,13 +80,7 @@ bool PickPreviousPixel(uint2 pixel, float refDepth, float3 refNormal, out int2 p
 		if (any(tap < 0) || any(tap >= int2(ViewportSize)))
 			continue;
 
-		// GI texel p corresponds to full-res guide texel 2*p
-		float prevDepth = depthPrev.Load(int3(tap * 2, 0));
-		float3 prevNormal = normalPrev.Load(int3(tap * 2, 0)).rgb;
-		float depthDiff = abs(refDepth - prevDepth) / max(refDepth, 1e-5f);
-		float geometry = exp(-depthDiff / ReprojectDepthSigma) * pow(saturate(dot(refNormal, prevNormal)), ReprojectNormalPower);
-
-		if (geometry >= ReprojectAcceptance)
+		if (VgiHistoryMatches(Reproj, surface, tap, depthPrev.Load(int3(tap * 2, 0)), normalPrev.Load(int3(tap * 2, 0)).rgb, fullSize))
 		{
 			weights[i] = bilinear[i];
 			totalWeight += bilinear[i];

@@ -1,9 +1,13 @@
 #include "PostProcessCommon.hlsl"
 #include "deferredVRT_denoiseCommon.hlsl"
+#include "deferredVRT_reprojectCommon.hlsl"
 
 float2 ViewportSizeInverse;
-// Jitter change in full-res render pixels (Camera::getJitterDelta), motion vectors don't contain it
-float2 JitterDelta;
+
+cbuffer VgiReprojection : register(b1)
+{
+	VgiReprojectionParams Reproj;
+};
 
 Texture2D currentRays : register(t0);
 Texture2D accumulatedRays : register(t1);
@@ -14,12 +18,6 @@ Texture2D<float> ageTex : register(t5);
 Texture2D<float> depthMapPrev : register(t6);
 Texture2D<float4> normalMapPrev : register(t7);
 Texture2D<float2> accumulatedMoments : register(t8);
-
-static const float DepthSigma = 0.3f;
-static const float NormalPower = 4.0f;
-// Taps whose previous-frame surface matches worse than this are dropped from the bilinear fetch
-// (same threshold the age pass uses to invalidate history).
-static const float TapAcceptance = 0.1f;
 
 // Firefly clamp: once history has enough frames for a reliable per-frame variance, the current
 // frame luminance is limited to mean + FireflySigma * stddev. Moments keep the unclamped value
@@ -36,26 +34,17 @@ struct PSOutput
 	float2 moments : SV_Target1; // luminance mean, luminance^2 mean (per-frame samples)
 };
 
-float GeometryWeight(float refDepth, float3 refNormal, float sampleDepth, float3 sampleNormal)
+// Bilinear history fetch over the 4 previous texels around the reprojected position, keeping only
+// texels whose previous-frame surface matches the current one (VgiHistoryMatches), renormalized.
+// Unlike a wider kernel this does not re-filter history every frame, so residual noise does not
+// diffuse into low-frequency blotches. totalWeight == 0 means disocclusion.
+// allAccepted / colorMin / colorMax describe the 4 taps for the Catmull-Rom refinement.
+float4 BilateralBilinearHistory(float2 prevPos, VgiSurface surface, float2 fullSize, out float2 moments, out float totalWeight,
+	out bool allAccepted, out float4 colorMin, out float4 colorMax)
 {
-	float depthDiff = abs(refDepth - sampleDepth) / max(refDepth, 1e-5f);
-	float depthWeight = exp(-depthDiff / DepthSigma);
-
-	float normalWeight = pow(saturate(dot(refNormal, sampleNormal)), NormalPower);
-
-	return depthWeight * normalWeight;
-}
-
-// Bilinear history fetch where each of the 4 taps is weighted by how well its previous-frame
-// surface matches the current pixel, then renormalized. Unlike a wider kernel this does not
-// re-filter history every frame, so residual noise does not diffuse into low-frequency blotches.
-// totalWeight == 0 means no tap belongs to the current surface (disocclusion).
-float4 BilateralBilinearHistory(float2 uv, float refDepth, float3 refNormal, out float2 moments, out float totalWeight)
-{
-	float2 size = 1.0f / ViewportSizeInverse;
-	float2 pos = uv * size - 0.5f;
-	int2 base = int2(floor(pos));
-	float2 f = pos - base;
+	int2 size = int2(round(1.0f / ViewportSizeInverse));
+	int2 base = int2(floor(prevPos));
+	float2 f = prevPos - base;
 
 	const int2 offsets[4] = { int2(0, 0), int2(1, 0), int2(0, 1), int2(1, 1) };
 	const float bilinear[4] = { (1 - f.x) * (1 - f.y), f.x * (1 - f.y), (1 - f.x) * f.y, f.x * f.y };
@@ -63,26 +52,27 @@ float4 BilateralBilinearHistory(float2 uv, float refDepth, float3 refNormal, out
 	float4 weightedSum = 0;
 	float2 weightedMoments = 0;
 	totalWeight = 0;
+	allAccepted = true;
+	colorMin = 1e30f;
+	colorMax = -1e30f;
 
 	[unroll]
 	for (int i = 0; i < 4; i++)
 	{
 		int2 tap = base + offsets[i];
-		if (any(tap < 0) || any(tap >= int2(size)))
+		if (any(tap < 0) || any(tap >= size) ||
+			!VgiHistoryMatches(Reproj, surface, tap, depthMapPrev.Load(int3(tap * 2, 0)), normalMapPrev.Load(int3(tap * 2, 0)).rgb, fullSize))
+		{
+			allAccepted = false;
 			continue;
+		}
 
-		// GI texel p corresponds to full-res texel 2*p (top-left, matching the trace and
-		// linearDepthDownsample2). Compare against the PREVIOUS frame surface that produced the history.
-		int3 guideCoord = int3(tap * 2, 0);
-		float sampleDepth = depthMapPrev.Load(guideCoord);
-		float3 sampleNormal = normalMapPrev.Load(guideCoord).rgb;
+		float4 color = accumulatedRays.Load(int3(tap, 0));
+		colorMin = min(colorMin, color);
+		colorMax = max(colorMax, color);
 
-		float geometry = GeometryWeight(refDepth, refNormal, sampleDepth, sampleNormal);
-		if (geometry < TapAcceptance)
-			continue;
-
-		float w = bilinear[i] * geometry;
-		weightedSum += accumulatedRays.Load(int3(tap, 0)) * w;
+		float w = bilinear[i];
+		weightedSum += color * w;
 		weightedMoments += accumulatedMoments.Load(int3(tap, 0)) * w;
 		totalWeight += w;
 	}
@@ -93,6 +83,55 @@ float4 BilateralBilinearHistory(float2 uv, float refDepth, float3 refNormal, out
 
 	moments = weightedMoments / totalWeight;
 	return weightedSum / totalWeight;
+}
+
+float4 CatmullRomWeights(float f)
+{
+	float f2 = f * f;
+	float f3 = f2 * f;
+	return float4(-0.5f * f3 + f2 - 0.5f * f, 1.5f * f3 - 2.5f * f2 + 1.0f, -1.5f * f3 + 2.0f * f2 + 0.5f * f, 0.5f * f3 - 0.5f * f2);
+}
+
+// Sharper 4x4 Catmull-Rom history fetch. Bilinear resampling blurs history a little every frame
+// of motion, which adds up into a smear along the motion direction at speed. Outer taps on other
+// surfaces are dropped and the result is clamped to the inner taps' range to avoid ringing.
+float4 CatmullRomHistory(float2 prevPos, VgiSurface surface, float2 fullSize, float4 colorMin, float4 colorMax, float4 fallback)
+{
+	int2 size = int2(round(1.0f / ViewportSizeInverse));
+	int2 base = int2(floor(prevPos));
+	float2 f = prevPos - base;
+
+	float4 wx = CatmullRomWeights(f.x);
+	float4 wy = CatmullRomWeights(f.y);
+
+	float4 weightedSum = 0;
+	float totalWeight = 0;
+
+	[unroll]
+	for (int y = 0; y < 4; y++)
+	{
+		[unroll]
+		for (int x = 0; x < 4; x++)
+		{
+			int2 tap = base + int2(x - 1, y - 1);
+			if (any(tap < 0) || any(tap >= size))
+				continue;
+
+			// Inner 2x2 was already validated by the bilinear fetch
+			bool inner = x >= 1 && x <= 2 && y >= 1 && y <= 2;
+			if (!inner && !VgiHistoryMatches(Reproj, surface, tap, depthMapPrev.Load(int3(tap * 2, 0)), normalMapPrev.Load(int3(tap * 2, 0)).rgb, fullSize))
+				continue;
+
+			float w = wx[x] * wy[y];
+			weightedSum += accumulatedRays.Load(int3(tap, 0)) * w;
+			totalWeight += w;
+		}
+	}
+
+	if (totalWeight < 0.5f)
+		return fallback;
+
+	return clamp(weightedSum / totalWeight, colorMin, colorMax);
 }
 
 PSOutput PSMain(VS_OUTPUT input)
@@ -110,22 +149,30 @@ PSOutput PSMain(VS_OUTPUT input)
 	if (age < 0.5f)
 		return output;
 
-	float2 motionPixels = motionVectors.Load(int3(input.Position.xy * 2, 0)) + JitterDelta;
-	float2 motionUV = motionPixels * ViewportSizeInverse * 0.5f;
+	uint fullWidth, fullHeight;
+	depthMap.GetDimensions(fullWidth, fullHeight);
+	float2 fullSize = float2(fullWidth, fullHeight);
 
-	int3 guideCoord = int3(int2(input.Position.xy) * 2, 0);
-	float refDepth = depthMap.Load(guideCoord);
-	float3 refNormal = normalMap.Load(guideCoord).rgb;
+	int2 pixel = int2(input.Position.xy);
+	float2 motionPixels = motionVectors.Load(int3(pixel * 2, 0));
+	VgiSurface surface = VgiCurrentSurface(Reproj, pixel, depthMap.Load(int3(pixel * 2, 0)), normalMap.Load(int3(pixel * 2, 0)).rgb, motionPixels, fullSize);
 
-	float2 reprojectedUV = input.TexCoord + motionUV;
+	// Previous half-res position of this texel's sample, including the jitter change
+	float2 prevPos = float2(pixel) + (motionPixels + Reproj.JitterDelta) * 0.5f;
 	float2 historyMoments;
 	float historyWeight;
-	float4 accumulated = BilateralBilinearHistory(reprojectedUV, refDepth, refNormal, historyMoments, historyWeight);
+	bool allAccepted;
+	float4 colorMin, colorMax;
+	float4 accumulated = BilateralBilinearHistory(prevPos, surface, fullSize, historyMoments, historyWeight, allAccepted, colorMin, colorMax);
 
 	// If every tap was rejected, the reprojected history is invalid for this pixel
 	// (typical on disocclusion edges when rotating the camera).
 	if (historyWeight <= 1e-5f)
 		return output;
+
+	// Moments stay bilinear (they are statistics, not displayed)
+	if (allAccepted)
+		accumulated = CatmullRomHistory(prevPos, surface, fullSize, colorMin, colorMax, accumulated);
 
 	if (FIREFLY_CLAMP && age >= FireflyMinAge)
 	{

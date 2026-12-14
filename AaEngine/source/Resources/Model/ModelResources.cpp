@@ -31,13 +31,24 @@ ModelResources::~ModelResources()
 	for (auto it = groups.begin(); it != groups.end(); it++)
 	{
 		for (auto& m : it->models)
-			delete m.second;
+			for (auto& ptr : m.second)
+				delete ptr;
 	}
 
 	instance = nullptr;
 }
 
 VertexBufferModel* ModelResources::getModel(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx)
+{
+	auto models = getModelBatch(filename, batch, ctx);
+
+	if (!models.empty())
+		return models.front();
+
+	return nullptr;
+}
+
+ModelResources::ModelBatch ModelResources::getModelBatch(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx)
 {
 	auto& models = getGroupLibrary(ctx);
 	{
@@ -47,11 +58,14 @@ VertexBufferModel* ModelResources::getModel(const std::string& filename, Resourc
 			return it->second;
 	}
 
-	VertexBufferModel* m = loadModel(filename, batch, ctx);
-	if (m)
+	auto m = loadModel(filename, batch, ctx);
+	if (!m.empty())
+	{
 		models[filename] = m;
+		return m;
+	}
 
-	return m;
+	return {};
 }
 
 VertexBufferModel* ModelResources::getModel(const std::string& path, ResourceUploadBatch& batch)
@@ -74,7 +88,7 @@ VertexBufferModel* ModelResources::getCoreModel(const std::string& filename)
 	auto& models = getGroupLibrary({ CoreGroup });
 	auto it = models.find(filename);
 
-	return it == models.end() ? nullptr : it->second;
+	return it == models.end() ? nullptr : it->second.front();
 }
 
 void ModelResources::addLoadedModel(const std::string& name, VertexBufferModel* m, const std::string& group)
@@ -82,10 +96,10 @@ void ModelResources::addLoadedModel(const std::string& name, VertexBufferModel* 
 	auto& models = getGroupLibrary({ group });
 	auto& model = models[name];
 
-	if (model)
+	if (!model.empty())
 		Logger::logError("Duplicate mesh " + name);
 
-	model = m;
+	model = { m };
 }
 
 VertexBufferModel* ModelResources::addLoadedModel(const std::string& name, const std::string& group)
@@ -93,10 +107,11 @@ VertexBufferModel* ModelResources::addLoadedModel(const std::string& name, const
 	auto& models = getGroupLibrary({ group });
 	auto& model = models[name];
 
-	if (model)
+	if (!model.empty())
 		return nullptr;
 
-	return model = new VertexBufferModel();
+	model = { new VertexBufferModel() };
+	return model.front();
 }
 
 UINT ModelResources::preloadFolder(ResourceUploadBatch& batch, const ModelLoadContext& ctx)
@@ -125,16 +140,17 @@ void ModelResources::clear()
 		else
 		{
 			for (auto& m : it->models)
-				delete m.second;
+				for (auto& ptr : m.second)
+					delete ptr;
 
 			it = groups.erase(it);
 		}
 	}
 }
 
-VertexBufferModel* ModelResources::loadModel(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx)
+ModelResources::ModelBatch ModelResources::loadModel(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx)
 {
-	VertexBufferModel* model{};
+	ModelBatch models;
 
 	Logger::log("Loading mesh file " + filename);
 
@@ -155,20 +171,26 @@ VertexBufferModel* ModelResources::loadModel(const std::string& filename, Resour
 
 			if (!mesh.submeshes.empty())
 			{
-				model = mesh.submeshes[0].model;
-				model->bbox = mesh.boundingBox;
+				for (auto& m : mesh.submeshes)
+				{
+					auto model = m.model;
+					model->bbox = mesh.boundingBox;
+					models.push_back(model);
+				}
 			}
 		}
 		else if (stat((filepath + ".model").c_str(), &attrib) == 0)
 		{
-			model = BinaryModelLoader::load(filepath + ".model", o);
+			auto model = BinaryModelLoader::load(filepath + ".model", o);
+			if (model)
+				models.push_back(model);
 		}
 	}
 
-	if (!model)
+	if (models.empty())
 		Logger::logError("Model " + filename + " failed to load");
 
-	return model;
+	return models;
 }
 
 ModelResources::ModelLibrary& ModelResources::getGroupLibrary(const ModelLoadContext& ctx)

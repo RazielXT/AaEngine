@@ -10,6 +10,7 @@
 
 #define PUGIXML_HEADER_ONLY
 #include "pugixml.hpp"
+#include "Resources/Model/OgreMeshFileParser.h"
 
 using namespace pugi;
 
@@ -255,26 +256,30 @@ void loadEntityUserData(const xml_node& element, RenderEntity* ent, ECS::Entity 
 void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 {
 	auto name = GetStringAttribute(entityElement, "name");
-	auto mesh = GetStringAttribute(entityElement, "meshFile");
+	auto meshFile = GetStringAttribute(entityElement, "meshFile");
 
-	EntityCreateProperties props;
-	props.order = ParseRenderQueue(entityElement.attribute("renderQueue").value());
-	props.groupId = 0;
+	const auto order = ParseRenderQueue(entityElement.attribute("renderQueue").value());
 
-	Logger::log("Loading entity " + name + " with mesh file " + mesh);
-	RenderEntity* ent{};
-	ECS::Entity entity{};
+	Logger::log("Loading entity " + name + " with mesh file " + meshFile);
+	const auto models = ctx->resources.models.getModelBatch(meshFile, ctx->batch, { loadFolder });
 
 	for (const auto& element : entityElement.child("subentities").children())
 	{
+		auto index = element.attribute("index").as_int();
+		if (index >= models.size())
+		{
+			Logger::log("Missing submesh in " + meshFile);
+			break;
+		}
+
+		const auto& model = models[index];
 		auto materialName = GetStringAttribute(element, "materialName");
 		auto material = ctx->resources.materials.getMaterial(materialName, ctx->batch);
-		auto model = ctx->resources.models.getModel(mesh, ctx->batch, { loadFolder });
 
 		if (!material)
 		{
 			Logger::logWarning("Missing material " + materialName);
-			return;
+			continue;
 		}
 
 		if (material->HasInstancing())
@@ -284,9 +289,12 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 			instanceDescription.model = model;
 			instanceDescription.objects.emplace_back(node->transformation);
 
-			break;
+			continue;
 		}
 
+		EntityCreateProperties props;
+		props.order = order;
+		props.groupId = 0;
 		if (material->IsTransparent() && props.order < Order::Transparent)
 			props.order = Order::Transparent;
 
@@ -295,16 +303,13 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 		renderComponent.material = material;
 		renderComponent.properties = props;
 
-		entity = ctx->entityRenderManager.create(name, node->transformation, renderComponent, node->entity);
-		ent = ctx->entityRenderManager.getRenderEntity(entity);
+		auto entityName = models.size() == 1 ? name : name + "/" + std::to_string(index);
+		auto entity = ctx->entityRenderManager.create(entityName, node->transformation, renderComponent, node->entity);
+		auto ent = ctx->entityRenderManager.getRenderEntity(entity);
 		//ent->setVisible(visible);
 
-		break;
-	}
-
-	if (const auto& element = entityElement.child("userData"))
-	{
-		loadEntityUserData(element, ent, entity);
+		if (const auto& element = entityElement.child("userData"))
+			loadEntityUserData(element, ent, entity);
 	}
 }
 

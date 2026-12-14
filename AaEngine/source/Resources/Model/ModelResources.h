@@ -25,6 +25,9 @@ public:
 	VertexBufferModel* addLoadedModel(const std::string& name, const std::string& group);
 	void addLoadedModel(const std::string& name, VertexBufferModel*, const std::string& group);
 
+	using ModelBatch = std::vector<VertexBufferModel*>;
+	ModelBatch getModelBatch(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx);
+
 	void clear();
 
 private:
@@ -33,9 +36,9 @@ private:
 
 	UINT preloadFolder(ResourceUploadBatch& batch, const ModelLoadContext& ctx);
 
-	VertexBufferModel* loadModel(const std::string& name, ResourceUploadBatch& batch, const ModelLoadContext& ctx);
+	ModelBatch loadModel(const std::string& name, ResourceUploadBatch& batch, const ModelLoadContext& ctx);
 
-	using ModelLibrary = std::map<std::string, VertexBufferModel*>;
+	using ModelLibrary = std::map<std::string, ModelBatch>;
 	struct ModelLibraryGroup
 	{
 		std::string name;

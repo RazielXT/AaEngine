@@ -22,14 +22,14 @@ private:
 		UINT packedNormal;
 		float depth;
 		float tCurrent;
-		Vector3 rayDirection;
+		UINT packedDirection;
 	};
 
 	struct RayResult
 	{
-		Vector4 radianceOcclusion;
-		Vector3 hitPosition;
-		UINT hitInfo;
+		UINT packedRadianceInfo[2];
+		float hitT;
+		UINT packedDirection;
 	};
 
 	struct AccumulatedResult
@@ -47,7 +47,6 @@ private:
 	};
 
 	DeferredVrtResetQueueCS resetQueueCS;
-	DeferredVrtResetAccumulationCS resetAccumulationCS;
 	DeferredVrtGenerateRaysCS generateRaysCS;
 	DeferredVrtCoarseTraceRayCS coarseTraceRayCS;
 	DeferredVrtTraceRayCS traceRayCS;
@@ -71,6 +70,7 @@ private:
 	TextureStatePair depthPrev;
 	TextureStatePair normalPrev;
 	TextureStatePair output;
+	UINT pixelCount = 0;
 	UINT maxRays = 0;
 	UINT blueNoiseTexId = 0;
 	UINT reservoirIndex = 0;

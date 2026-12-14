@@ -10,8 +10,8 @@ cbuffer CB0 : register(b0)
 	uint InputQueueIndex;
 	uint OutputQueueIndex;
 	uint IsLastCascade;
+	uint RayCount;
 	uint Padding0;
-	uint Padding1;
 };
 
 cbuffer SceneVoxelInfo : register(b1)
@@ -30,43 +30,40 @@ RWStructuredBuffer<uint> DispatchArgs : register(u3);
 void main(uint3 DTid : SV_DispatchThreadID)
 {
 	uint inputCount = QueueState[InputQueueIndex];
-	uint rayIndex = DTid.x;
-	if (rayIndex >= inputCount)
+	uint queueIndex = DTid.x;
+	if (queueIndex >= inputCount)
 		return;
 
-	DeferredVrtRayData ray = InputRays[rayIndex];
+	DeferredVrtRayData ray = InputRays[queueIndex];
 	uint2 pixel = UnpackPixel(ray.packedData);
-	uint pixelIndex = PixelIndex(pixel, ViewportSize);
+	uint resultIndex = PixelIndex(pixel, ViewportSize) * RayCount + UnpackRayIndex(ray.packedData);
+	float3 rayDirection = UnpackDirection(ray.packedDirection);
 
 	float3 worldNormal = UnpackR11G10B11_SNORM(ray.packedNormal);
 	float3 baseRayStart = ReconstructDeferredVrtWorldPosition(pixel, ViewportSize, ray.depth, InvViewProjectionMatrix) + worldNormal;
 
-	float3 currentStart = baseRayStart + ray.rayDirection * ray.tCurrent;
+	float3 currentStart = baseRayStart + rayDirection * ray.tCurrent;
 
 	AnisoSeparateSceneVoxelChunkInfo cascade = VoxelInfo.Voxels[CascadeIndex];
 	float3 localUV = (currentStart - cascade.Offset) / cascade.WorldSize;
 
-	bool bKeepTracing = true;
-	bool bOutOfBounds = any(localUV < 0.0f) || any(localUV > 1.0f);
-
-	if (bOutOfBounds)
+	if (any(localUV < 0.0f) || any(localUV > 1.0f))
 	{
 		if (IsLastCascade)
 		{
-			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
+			RayResults[resultIndex] = DeferredVrtMissResult(ray.packedDirection);
 			return;
 		}
-		bKeepTracing = false; // Needs to stream to next cascade immediately
+		// Not inside this cascade, stream to the next one unchanged
 	}
-
-	if (bKeepTracing)
+	else
 	{
 		if (CascadeIndex == 0)
-			currentStart += ray.rayDirection * 0.3f;
+			currentStart += rayDirection * 0.3f;
 		else
-			currentStart -= ray.rayDirection * 0.3f;
+			currentStart -= rayDirection * 0.3f;
 
-		RayTraceResult traceResult = RayTraceSingle(currentStart, ray.rayDirection, 0, cascade);
+		RayTraceResult traceResult = RayTraceSingle(currentStart, rayDirection, 0, cascade);
 
 		if (traceResult.hit)
 		{
@@ -79,47 +76,24 @@ void main(uint3 DTid : SV_DispatchThreadID)
 
 			int4 loadCoord = int4(traceResult.hitVoxelCoord, 0);
 			float3 blendedColor = SampleAnisotropicColor(
-				loadCoord, ray.rayDirection,
+				loadCoord, rayDirection,
 				facePosX, faceNegX, facePosY, faceNegY, facePosZ, faceNegZ,
 				traceResult.hitAxis);
 
-			RayResults[pixelIndex] = DeferredVrtHitResult(blendedColor, traceResult.exitWorldPos, CascadeIndex, DeferredVrtHitFace(traceResult.hitAxis, ray.rayDirection));
+			float hitT = dot(traceResult.exitWorldPos - baseRayStart, rayDirection);
+			RayResults[resultIndex] = DeferredVrtHitResult(blendedColor, hitT, ray.packedDirection, CascadeIndex, DeferredVrtHitFace(traceResult.hitAxis, rayDirection));
 			return;
 		}
 
 		if (IsLastCascade)
 		{
-			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
+			RayResults[resultIndex] = DeferredVrtMissResult(ray.packedDirection);
 			return;
 		}
 
-		// OPTIMIZATION: Replaced expensive length() square-root with a simple dot product
-		ray.tCurrent = dot(traceResult.exitWorldPos - baseRayStart, ray.rayDirection);
+		ray.tCurrent = dot(traceResult.exitWorldPos - baseRayStart, rayDirection);
 	}
 
-	// --- WAVE-COALESCED COMPACTION COMPONENT ---
-	// Everyone left in this shader needs to be pushed to the next cascade output queue
-	bool bNeedsToAppend = true; 
-
-	uint waveCount   = WaveActiveCountBits(bNeedsToAppend);
-	uint waveOffset  = WavePrefixCountBits(bNeedsToAppend);
-	uint laneIdx     = WaveGetLaneIndex();
-	uint leaderLane  = WaveActiveMin(laneIdx);
-
-	uint globalBaseIndex = 0;
-	if (laneIdx == leaderLane)
-	{
-		// A single atomic instruction handles the entire wavefront
-		InterlockedAdd(QueueState[OutputQueueIndex], waveCount, globalBaseIndex);
-
-		// Safely update dispatch args just once per wave
-		uint nextGroupCount = (globalBaseIndex + waveCount + DEFERRED_VRT_TRACE_THREADS - 1) / DEFERRED_VRT_TRACE_THREADS;
-		InterlockedMax(DispatchArgs[0], nextGroupCount);
-	}
-
-	// Broadcast the allocated memory address to all lanes in the wave
-	globalBaseIndex = WaveReadLaneAt(globalBaseIndex, leaderLane);
-
-	// Tightly pack the surviving ray into the output buffer
-	OutputRays[globalBaseIndex + waveOffset] = ray;
+	// Everyone left needs to continue in the next cascade
+	DeferredVrtAppendRay(OutputRays, QueueState, OutputQueueIndex, DispatchArgs, true, ray);
 }

@@ -6,32 +6,66 @@
 
 #define DEFERRED_VRT_TRACE_THREADS 64
 
+// One queued ray. All rays of all pixels are traced together; result slot = pixelIndex * RayCount + rayIndex.
 struct DeferredVrtRayData
 {
-	uint packedData;
+	uint packedData;      // pixel x (12 bits) | pixel y (12 bits) | ray index (8 bits)
 	uint packedNormal;
 	float depth;
 	float tCurrent;
-	float3 rayDirection;
+	uint packedDirection; // octahedral 16:16, decode with UnpackDirection
 };
 
 // Scale applied to voxel face radiance on hit (kept in one place so ReSTIR radiance refresh matches)
 #define DEFERRED_VRT_HIT_RADIANCE_SCALE 2.0f
 
-// hitInfo for pixels without geometry (no ray traced)
-#define DEFERRED_VRT_BACKGROUND 0xFFFFFFFFu
+// Result info bits (high 16 bits of packedRadianceInfo.y): cascade (0-1) | voxel face (2-4) | hit flag
+#define DEFERRED_VRT_RESULT_HIT 0x20u
+#define DEFERRED_VRT_RESULT_SAMPLE_MASK 0x1Fu
 
 struct DeferredVrtRayResult
 {
-	float4 radianceOcclusion; // hit: (radiance, 1), miss: (ray direction, 0)
-	float3 hitPosition;       // hit: entry point into the hit voxel, on the ray
-	uint hitInfo;             // hit: cascade (bits 0-1) | voxel face index (bits 2-4), or DEFERRED_VRT_BACKGROUND
+	uint2 packedRadianceInfo; // hit radiance as half3 (.x, low .y) | info (high .y)
+	float hitT;               // hit: distance from the ray origin to the entry point of the hit voxel
+	uint packedDirection;     // ray direction, also the sky direction on miss
 };
 
 struct DeferredVrtAccumulatedResult
 {
 	float4 radianceOcclusion;
 };
+
+uint PackRay(uint2 pixel, uint rayIndex)
+{
+	return (pixel.x & 0xfffu) | ((pixel.y & 0xfffu) << 12) | (rayIndex << 24);
+}
+
+uint UnpackRayIndex(uint packedData)
+{
+	return packedData >> 24;
+}
+
+float2 OctWrap(float2 v)
+{
+	return (1.0f - abs(v.yx)) * select(v >= 0.0f, 1.0f, -1.0f);
+}
+
+uint PackDirection(float3 n)
+{
+	n /= abs(n.x) + abs(n.y) + abs(n.z);
+	float2 e = n.z >= 0.0f ? n.xy : OctWrap(n.xy);
+	uint2 q = uint2(round(saturate(e * 0.5f + 0.5f) * 65535.0f));
+	return q.x | (q.y << 16);
+}
+
+float3 UnpackDirection(uint p)
+{
+	float2 e = float2(p & 0xffffu, p >> 16) * (2.0f / 65535.0f) - 1.0f;
+	float3 n = float3(e, 1.0f - abs(e.x) - abs(e.y));
+	float t = saturate(-n.z);
+	n.xy += select(n.xy >= 0.0f, -t, t);
+	return normalize(n);
+}
 
 // Voxel face index as used by GetFaceTexId: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z.
 // A ray travelling along +axis hits the voxel's negative face.
@@ -115,29 +149,44 @@ float3 LoadDeferredVrtNormal(uint2 pixel, uint2 viewportSize, uint TexIdNormal)
 	return normalMap.Load(uint3(ResolveSourcePixel(pixel, viewportSize, uint2(width, height)), 0)).rgb;
 }
 
-DeferredVrtRayResult DeferredVrtMissResult(float3 rayDirection)
+DeferredVrtRayResult DeferredVrtMissResult(uint packedDirection)
 {
 	DeferredVrtRayResult result;
-	result.radianceOcclusion = float4(rayDirection, 0.0f);
-	result.hitPosition = 0;
-	result.hitInfo = 0;
+	result.packedRadianceInfo = 0;
+	result.hitT = 0;
+	result.packedDirection = packedDirection;
 	return result;
 }
 
-DeferredVrtRayResult DeferredVrtHitResult(float3 radiance, float3 hitPosition, uint cascadeIndex, uint face)
+DeferredVrtRayResult DeferredVrtHitResult(float3 radiance, float hitT, uint packedDirection, uint cascadeIndex, uint face)
 {
+	uint3 h = f32tof16(radiance * DEFERRED_VRT_HIT_RADIANCE_SCALE);
+	uint info = (cascadeIndex & 3u) | (face << 2) | DEFERRED_VRT_RESULT_HIT;
+
 	DeferredVrtRayResult result;
-	result.radianceOcclusion = float4(radiance * DEFERRED_VRT_HIT_RADIANCE_SCALE, 1.0f);
-	result.hitPosition = hitPosition;
-	result.hitInfo = (cascadeIndex & 3u) | (face << 2);
+	result.packedRadianceInfo = uint2(h.x | (h.y << 16), h.z | (info << 16));
+	result.hitT = hitT;
+	result.packedDirection = packedDirection;
 	return result;
 }
 
-DeferredVrtRayResult DeferredVrtBackgroundResult()
+// Appends this lane's ray to a queue with one atomic per wave (keeps neighbouring rays adjacent
+// in the queue and avoids contention on the counter). Must be reached by every active lane.
+void DeferredVrtAppendRay(RWStructuredBuffer<DeferredVrtRayData> queue, RWStructuredBuffer<uint> queueState, uint queueIndex,
+	RWStructuredBuffer<uint> dispatchArgs, bool append, DeferredVrtRayData ray)
 {
-	DeferredVrtRayResult result;
-	result.radianceOcclusion = float4(0, 0, 0, 1);
-	result.hitPosition = 0;
-	result.hitInfo = DEFERRED_VRT_BACKGROUND;
-	return result;
+	uint waveCount = WaveActiveCountBits(append);
+	if (waveCount == 0)
+		return;
+
+	uint base = 0;
+	if (WaveIsFirstLane())
+	{
+		InterlockedAdd(queueState[queueIndex], waveCount, base);
+		InterlockedMax(dispatchArgs[0], (base + waveCount + DEFERRED_VRT_TRACE_THREADS - 1) / DEFERRED_VRT_TRACE_THREADS);
+	}
+	base = WaveReadLaneFirst(base);
+
+	if (append)
+		queue[base + WavePrefixCountBits(append)] = ray;
 }

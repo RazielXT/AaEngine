@@ -8,16 +8,27 @@ cbuffer CB0 : register(b0)
 	uint2 ViewportSize;
 	uint TexIdNormal;
 	uint TexIdDepth;
-	uint RayIndex;
 	uint RayCount;
 	uint OutputQueueIndex;
 	uint FrameCounter;
+	uint Padding0;
 };
 
 RWStructuredBuffer<DeferredVrtRayData> OutputRays : register(u0);
-RWStructuredBuffer<DeferredVrtRayResult> RayResults : register(u1);
-RWStructuredBuffer<uint> QueueState : register(u2);
-RWStructuredBuffer<uint> DispatchArgs : register(u3);
+RWStructuredBuffer<uint> QueueState : register(u1);
+RWStructuredBuffer<uint> DispatchArgs : register(u2);
+
+// Hemisphere stratification: 4+ rays use quadrants (extra rays share quadrants with their own
+// blue noise stream), 2-3 rays split azimuth in halves, 1 ray is unstratified.
+float2 StratifiedSample(float2 noise, uint rayIndex)
+{
+	uint strata = RayCount >= 4 ? 4 : (RayCount >= 2 ? 2 : 1);
+	uint stratum = rayIndex % strata;
+	uint2 grid = uint2(strata >= 2 ? 2 : 1, strata >= 4 ? 2 : 1);
+
+	float2 offset = float2(stratum % grid.x, stratum / grid.x);
+	return (offset + noise) / float2(grid);
+}
 
 [numthreads(8, 8, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
@@ -26,47 +37,51 @@ void main(uint3 DTid : SV_DispatchThreadID)
 	if (any(pixel >= ViewportSize))
 		return;
 
-	uint pixelIndex = PixelIndex(pixel, ViewportSize);
 	float3 worldNormal = LoadDeferredVrtNormal(pixel, ViewportSize, TexIdNormal);
 	float depth = LoadDeferredVrtDepth(pixel, ViewportSize, TexIdDepth);
 
-	if (all(worldNormal == float3(0, 0, 0)))
-	{
-		RayResults[pixelIndex] = DeferredVrtBackgroundResult();
+	// Background pixels trace nothing; the collect pass detects them from the normal
+	bool valid = any(worldNormal != float3(0, 0, 0));
+
+	uint validCount = WaveActiveCountBits(valid);
+	if (validCount == 0)
 		return;
+
+	uint base = 0;
+	if (WaveIsFirstLane())
+	{
+		uint rayTotal = validCount * RayCount;
+		InterlockedAdd(QueueState[OutputQueueIndex], rayTotal, base);
+		InterlockedMax(DispatchArgs[0], (base + rayTotal + DEFERRED_VRT_TRACE_THREADS - 1) / DEFERRED_VRT_TRACE_THREADS);
 	}
+	base = WaveReadLaneFirst(base);
+
+	if (!valid)
+		return;
+
+	uint lane = WavePrefixCountBits(valid);
 
 	float3 up = abs(worldNormal.y) < 0.999 ? float3(0, 1, 0) : float3(1, 0, 0);
 	float3 worldTangent = normalize(cross(up, worldNormal));
 	float3 worldBinormal = cross(worldNormal, worldTangent);
 
 	Texture2D<float> blueNoise = ResourceDescriptorHeap[TexIdBlueNoise];
-	float2 noiseWeight = AnimatedBlueNoise2D(blueNoise, pixel, RayIndex, FrameCounter);
-
-	// Instead of entirely random values, offset each ray into its own quadrant
-	// Assuming RayIndex goes from 0 to 3
-	float2 quadrantOffset = float2(float(RayIndex % 2) * 0.5f, float(RayIndex / 2) * 0.5f);
-
-	// Remap the blue noise weight (0.0 to 1.0) into a tight 0.0 to 0.5 range,
-	// then slide it into its assigned quadrant
-	float2 stratifiedXi = quadrantOffset + (noiseWeight * 0.5f);
-
-	// Feed this perfectly distributed coordinate into your hemisphere function
-	float3 rayDirection = CosineWeightedHemisphere(stratifiedXi, worldNormal, worldTangent, worldBinormal);
-
-	uint queueIndex;
-	InterlockedAdd(QueueState[OutputQueueIndex], 1, queueIndex);
 
 	DeferredVrtRayData ray;
-	ray.packedData = PackPixel(pixel);
 	ray.packedNormal = PackR11G10B11_SNORM(worldNormal);
 	ray.depth = depth;
 	ray.tCurrent = 0.0f;
-	ray.rayDirection = rayDirection;
-	OutputRays[queueIndex] = ray;
 
-	uint groupCount = (queueIndex + DEFERRED_VRT_TRACE_THREADS) / DEFERRED_VRT_TRACE_THREADS;
-	InterlockedMax(DispatchArgs[0], groupCount);
-	DispatchArgs[1] = 1;
-	DispatchArgs[2] = 1;
+	for (uint r = 0; r < RayCount; r++)
+	{
+		float2 noise = AnimatedBlueNoise2D(blueNoise, pixel, r, FrameCounter);
+		float3 rayDirection = CosineWeightedHemisphere(StratifiedSample(noise, r), worldNormal, worldTangent, worldBinormal);
+
+		ray.packedData = PackRay(pixel, r);
+		ray.packedDirection = PackDirection(rayDirection);
+
+		// Ray-index-major within the wave: consecutive trace threads get the same stratum
+		// of neighbouring pixels, i.e. similar directions and voxel footprints
+		OutputRays[base + r * validCount + lane] = ray;
+	}
 }

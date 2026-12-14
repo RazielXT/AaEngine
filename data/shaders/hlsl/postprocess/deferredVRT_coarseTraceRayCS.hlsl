@@ -12,6 +12,10 @@ cbuffer CB0 : register(b0)
 	uint BypassQueueIndex;
 	uint IsLastCascade;
 	uint CoarseMip;
+	uint RayCount;
+	uint Padding0;
+	uint Padding1;
+	uint Padding2;
 };
 
 cbuffer SceneVoxelInfo : register(b1)
@@ -28,71 +32,46 @@ RWStructuredBuffer<uint> QueueState : register(u3);
 RWStructuredBuffer<uint> HitDispatchArgs : register(u4);
 RWStructuredBuffer<uint> BypassDispatchArgs : register(u5);
 
-void EnqueueHitRay(DeferredVrtRayData ray)
-{
-	uint queueIndex;
-	InterlockedAdd(QueueState[HitQueueIndex], 1, queueIndex);
-	HitRays[queueIndex] = ray;
-
-	uint groupCount = (queueIndex + DEFERRED_VRT_TRACE_THREADS) / DEFERRED_VRT_TRACE_THREADS;
-	InterlockedMax(HitDispatchArgs[0], groupCount);
-	HitDispatchArgs[1] = 1;
-	HitDispatchArgs[2] = 1;
-}
-
-void EnqueueBypassRay(DeferredVrtRayData ray)
-{
-	uint queueIndex;
-	InterlockedAdd(QueueState[BypassQueueIndex], 1, queueIndex);
-	BypassRays[queueIndex] = ray;
-
-	uint groupCount = (queueIndex + DEFERRED_VRT_TRACE_THREADS) / DEFERRED_VRT_TRACE_THREADS;
-	InterlockedMax(BypassDispatchArgs[0], groupCount);
-	BypassDispatchArgs[1] = 1;
-	BypassDispatchArgs[2] = 1;
-}
-
 [numthreads(DEFERRED_VRT_TRACE_THREADS, 1, 1)]
 void main(uint3 DTid : SV_DispatchThreadID)
 {
 	uint inputCount = QueueState[InputQueueIndex];
-	uint rayIndex = DTid.x;
-	if (rayIndex >= inputCount)
+	uint queueIndex = DTid.x;
+	if (queueIndex >= inputCount)
 		return;
 
-	DeferredVrtRayData ray = InputRays[rayIndex];
+	DeferredVrtRayData ray = InputRays[queueIndex];
 	uint2 pixel = UnpackPixel(ray.packedData);
-	uint pixelIndex = PixelIndex(pixel, ViewportSize);
+	uint resultIndex = PixelIndex(pixel, ViewportSize) * RayCount + UnpackRayIndex(ray.packedData);
+	float3 rayDirection = UnpackDirection(ray.packedDirection);
+
 	float3 worldNormal = UnpackR11G10B11_SNORM(ray.packedNormal);
 	float3 baseRayStart = ReconstructDeferredVrtWorldPosition(pixel, ViewportSize, ray.depth, InvViewProjectionMatrix) + worldNormal;
-	float3 currentStart = baseRayStart + ray.rayDirection * ray.tCurrent;
+	float3 currentStart = baseRayStart + rayDirection * ray.tCurrent;
 
 	AnisoSeparateSceneVoxelChunkInfo cascade = VoxelInfo.Voxels[CascadeIndex];
 	float3 localUV = (currentStart - cascade.Offset) / cascade.WorldSize;
 
+	bool enqueueHit = false;
+	bool enqueueBypass = false;
+
 	if (any(localUV < 0.0f) || any(localUV > 1.0f))
 	{
-		if (IsLastCascade)
-			RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
-		else
-			EnqueueBypassRay(ray);
-		return;
+		enqueueBypass = !IsLastCascade;
 	}
-
-	RayTraceResult traceResult = RayTraceSingle(currentStart, ray.rayDirection, CoarseMip, cascade);
-	ray.tCurrent = max(ray.tCurrent, length(traceResult.exitWorldPos - baseRayStart));
-
-	if (traceResult.hit)
+	else
 	{
-		EnqueueHitRay(ray);
-		return;
+		RayTraceResult traceResult = RayTraceSingle(currentStart, rayDirection, CoarseMip, cascade);
+		ray.tCurrent = max(ray.tCurrent, length(traceResult.exitWorldPos - baseRayStart));
+
+		enqueueHit = traceResult.hit;
+		enqueueBypass = !traceResult.hit && !IsLastCascade;
 	}
 
-	if (IsLastCascade)
-	{
-		RayResults[pixelIndex] = DeferredVrtMissResult(ray.rayDirection);
-		return;
-	}
+	if (!enqueueHit && !enqueueBypass)
+		RayResults[resultIndex] = DeferredVrtMissResult(ray.packedDirection);
 
-	EnqueueBypassRay(ray);
+	// Both appends are reached by every remaining lane (wave-level atomics)
+	DeferredVrtAppendRay(HitRays, QueueState, HitQueueIndex, HitDispatchArgs, enqueueHit, ray);
+	DeferredVrtAppendRay(BypassRays, QueueState, BypassQueueIndex, BypassDispatchArgs, enqueueBypass, ray);
 }

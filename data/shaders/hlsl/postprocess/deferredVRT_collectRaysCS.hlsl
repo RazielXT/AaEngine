@@ -2,9 +2,14 @@
 
 cbuffer CB0 : register(b0)
 {
+	float4x4 InvViewProjectionMatrix;
 	uint2 ViewportSize;
-	uint RayIndex;
+	uint TexIdNormal;
+	uint TexIdDepth;
+	uint RayCount;
 	uint FrameCounter;
+	uint Padding0;
+	uint Padding1;
 };
 
 cbuffer SkyParamsBuffer : register(b1)
@@ -26,34 +31,46 @@ void main(uint3 DTid : SV_DispatchThreadID)
 		return;
 
 	uint pixelIndex = PixelIndex(pixel, ViewportSize);
-	DeferredVrtRayResult rayResult = RayResults[pixelIndex];
-	bool background = rayResult.hitInfo == DEFERRED_VRT_BACKGROUND;
-	bool hit = rayResult.radianceOcclusion.a > 0.0f && !background;
-
-	float3 radiance = hit ? rayResult.radianceOcclusion.rgb : 0;
-	if (!hit && !background)
-		radiance = DeferredVrtSkyRadiance(rayResult.radianceOcclusion.rgb, Sky, LinearSampler);
-
-	// Plain average, used for occlusion (and as reference output when ReSTIR is disabled)
-	AccumulatedResults[pixelIndex].radianceOcclusion += float4(radiance, rayResult.radianceOcclusion.a);
-
 	DeferredVrtReservoir reservoir = DeferredVrtEmptyReservoir();
-	if (RayIndex > 0)
-		reservoir = Reservoirs[pixelIndex];
 
-	if (!background)
+	float3 normal = LoadDeferredVrtNormal(pixel, ViewportSize, TexIdNormal);
+	if (all(normal == float3(0, 0, 0)))
 	{
+		// Background: no rays were traced, fully occluded
+		AccumulatedResults[pixelIndex].radianceOcclusion = float4(0, 0, 0, RayCount);
+		Reservoirs[pixelIndex] = reservoir;
+		return;
+	}
+
+	// Same origin the rays were traced from
+	float depth = LoadDeferredVrtDepth(pixel, ViewportSize, TexIdDepth);
+	float3 origin = ReconstructDeferredVrtWorldPosition(pixel, ViewportSize, depth, InvViewProjectionMatrix) + normal;
+
+	// Plain sum, used for occlusion (and as reference output when ReSTIR is disabled)
+	float4 sum = 0;
+
+	for (uint r = 0; r < RayCount; r++)
+	{
+		DeferredVrtRayResult rayResult = RayResults[pixelIndex * RayCount + r];
+		uint info = rayResult.packedRadianceInfo.y >> 16;
+		bool hit = (info & DEFERRED_VRT_RESULT_HIT) != 0;
+		float3 direction = UnpackDirection(rayResult.packedDirection);
+
+		float3 radiance = hit ? UnpackRadianceHalf3(rayResult.packedRadianceInfo) : DeferredVrtSkyRadiance(direction, Sky, LinearSampler);
+		sum += float4(radiance, hit ? 1.0f : 0.0f);
+
 		// RIS weight p^/p = luminance * cos / (cos / PI); the cosine cancels exactly for cosine-weighted rays
 		float weight = DeferredVrtPi * RestirLuminance(radiance);
 
-		if (RestirStream(reservoir, weight, RestirRandom(pixel, FrameCounter, RayIndex)))
+		if (RestirStream(reservoir, weight, RestirRandom(pixel, FrameCounter, r)))
 		{
-			reservoir.samplePos = hit ? rayResult.hitPosition : rayResult.radianceOcclusion.rgb;
-			reservoir.sampleInfo = hit ? rayResult.hitInfo : DEFERRED_VRT_SAMPLE_SKY;
+			reservoir.samplePos = hit ? origin + direction * rayResult.hitT : direction;
+			reservoir.sampleInfo = hit ? (info & DEFERRED_VRT_RESULT_SAMPLE_MASK) : DEFERRED_VRT_SAMPLE_SKY;
 			reservoir.packedRadiance = PackRadianceHalf3(radiance);
 		}
 		reservoir.M += 1.0f;
 	}
 
+	AccumulatedResults[pixelIndex].radianceOcclusion = sum;
 	Reservoirs[pixelIndex] = reservoir;
 }

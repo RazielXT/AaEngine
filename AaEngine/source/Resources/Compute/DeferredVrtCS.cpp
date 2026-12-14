@@ -1,15 +1,14 @@
 #include "Resources/Compute/DeferredVrtCS.h"
 
-void DeferredVrtGenerateRaysCS::dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, ID3D12Resource* outputRays, ID3D12Resource* rayResults, ID3D12Resource* queueState, ID3D12Resource* dispatchArgs)
+void DeferredVrtGenerateRaysCS::dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, ID3D12Resource* outputRays, ID3D12Resource* queueState, ID3D12Resource* dispatchArgs)
 {
 	commandList->SetPipelineState(pipelineState.Get());
 	commandList->SetComputeRootSignature(signature);
 
 	commandList->SetComputeRoot32BitConstants(0, sizeof(params) / sizeof(UINT), &params, 0);
 	commandList->SetComputeRootUnorderedAccessView(1, outputRays->GetGPUVirtualAddress());
-	commandList->SetComputeRootUnorderedAccessView(2, rayResults->GetGPUVirtualAddress());
-	commandList->SetComputeRootUnorderedAccessView(3, queueState->GetGPUVirtualAddress());
-	commandList->SetComputeRootUnorderedAccessView(4, dispatchArgs->GetGPUVirtualAddress());
+	commandList->SetComputeRootUnorderedAccessView(2, queueState->GetGPUVirtualAddress());
+	commandList->SetComputeRootUnorderedAccessView(3, dispatchArgs->GetGPUVirtualAddress());
 
 	commandList->Dispatch((params.ViewportSize.x + 7) / 8, (params.ViewportSize.y + 7) / 8, 1);
 }
@@ -86,17 +85,6 @@ void DeferredVrtRestirSpatialCS::dispatch(ID3D12GraphicsCommandList* commandList
 	commandList->SetComputeRoot32BitConstants(0, sizeof(params) / sizeof(UINT), &params, 0);
 	commandList->SetComputeRootUnorderedAccessView(1, reservoirs->GetGPUVirtualAddress());
 	commandList->SetComputeRootUnorderedAccessView(2, accumulatedResults->GetGPUVirtualAddress());
-
-	commandList->Dispatch((params.ViewportSize.x + 7) / 8, (params.ViewportSize.y + 7) / 8, 1);
-}
-
-void DeferredVrtResetAccumulationCS::dispatch(ID3D12GraphicsCommandList* commandList, const DispatchParams& params, ID3D12Resource* accumulatedResults)
-{
-	commandList->SetPipelineState(pipelineState.Get());
-	commandList->SetComputeRootSignature(signature);
-
-	commandList->SetComputeRoot32BitConstants(0, sizeof(params) / sizeof(UINT), &params, 0);
-	commandList->SetComputeRootUnorderedAccessView(1, accumulatedResults->GetGPUVirtualAddress());
 
 	commandList->Dispatch((params.ViewportSize.x + 7) / 8, (params.ViewportSize.y + 7) / 8, 1);
 }

@@ -97,7 +97,7 @@ public:
 
 private:
 
-	static constexpr size_t MaxHistory = 20;
+	static constexpr size_t MaxHistory = 200;
 
 	static Logger* get()
 	{

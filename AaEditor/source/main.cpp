@@ -12,6 +12,7 @@
 #include "Objects/Vehicle/JoltMotorcycle.h"
 #include "Objects/Vehicle/ArcadeMotorcycle.h"
 #include "Objects/PlayerBody.h"
+#include "Objects/BodyVisual/PlayerBodyVisual.h"
 
 // Forward declare message handler from imgui_impl_win32.cpp
 extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -103,13 +104,17 @@ public:
 				// Handle visual body toggle
 				if (playerBody)
 				{
-					if (editorUi.state.showPlayerBody && !playerBody->hasVisualBody())
-						playerBody->createVisualBody(app.renderWorld, app.resources);
-					else if (!editorUi.state.showPlayerBody && playerBody->hasVisualBody())
-						playerBody->destroyVisualBody(app.renderWorld);
+					if (editorUi.state.showPlayerBody && !playerVisual)
+						playerVisual = std::make_unique<PlayerBodyVisual>(app.renderWorld, app.resources);
+					else if (!editorUi.state.showPlayerBody)
+						playerVisual.reset();
 				}
 
 				activeCameraHandler->update(timeSinceLastFrame);
+
+				// Body pose follows final camera state
+				if (playerBody && playerVisual)
+					playerVisual->update(timeSinceLastFrame, *playerBody, walkCamera && !walkCamera->thirdPerson);
 
 				app.renderFrame(camera);
 
@@ -150,8 +155,7 @@ public:
 		// Cleanup previous play mode objects
 		activePlayInputListener = nullptr;
 		walkCamera = nullptr;
-		if (playerBody)
-			playerBody->destroyVisualBody(app.renderWorld);
+		playerVisual.reset();
 		if (motorcycle)
 			motorcycle->detachAsWreck(app.scene, app.entityRenderManager, app.physicsSystem, app.renderWorld);
 		motorcycle.reset();
@@ -444,6 +448,7 @@ public:
 
 	std::unique_ptr<ArcadeMotorcycle> motorcycle;
 	std::unique_ptr<PlayerBody> playerBody;
+	std::unique_ptr<PlayerBodyVisual> playerVisual;
 	FirstPersonCamera* walkCamera{};
 	InputListener* activePlayInputListener{};
 

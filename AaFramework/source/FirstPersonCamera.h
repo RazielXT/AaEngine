@@ -42,6 +42,10 @@ public:
 	// Smoothly rotate yaw by angle over duration
 	void turn(float angle, float duration);
 
+	// Keep yaw within center +- maxOffset, view can't cross the opposite direction
+	void setYawLimit(float centerYaw, float maxOffset);
+	void clearYawLimit() { yawLimited = false; }
+
 	// Default eye height offset above the body position, when no effects are set
 	float eyeHeight = 1.7f;
 	float baseFov = 70.f;
@@ -64,6 +68,11 @@ private:
 
 	float turnRemaining{};
 	float turnRate{};
+
+	bool yawLimited{};
+	float yawLimitCenter{};
+	float yawLimitOffset{};
+	void applyYawLimit();
 
 	float currentFov{};
 	void applyFov(float fov);

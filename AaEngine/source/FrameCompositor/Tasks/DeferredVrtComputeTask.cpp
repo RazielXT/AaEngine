@@ -6,7 +6,7 @@
 static constexpr UINT CascadesCount = 4;
 // Rays per half-res pixel per frame, all traced together. 1-2 stratify in azimuth halves,
 // 4 and more in quadrants (multiples of 4 keep every quadrant equally sampled). Max 255.
-static constexpr UINT RayCount = 4;
+static constexpr UINT RayCount = 16;
 
 DeferredVrtComputeTask::DeferredVrtComputeTask(RenderProvider provider, RenderWorld& renderWorld) : CompositorTask(provider, renderWorld)
 {

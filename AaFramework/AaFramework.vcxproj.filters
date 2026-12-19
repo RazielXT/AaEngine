@@ -20,6 +20,9 @@
     <Filter Include="Source Files\Objects\Vehicle">
       <UniqueIdentifier>{9ba0430e-2b90-4ec0-858d-6cc1c5882b65}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Objects\BodyVisual">
+      <UniqueIdentifier>{3c1f6f0e-8a52-4b8e-9f43-6a7d2e51b0c4}</UniqueIdentifier>
+    </Filter>
     <Filter Include="Source Files\ECS">
       <UniqueIdentifier>{aba07fc9-201e-4f7e-afec-9390a3f19904}</UniqueIdentifier>
     </Filter>
@@ -90,6 +93,15 @@
     </ClCompile>
     <ClCompile Include="source\Objects\Vehicle\JoltMotorcycle.cpp">
       <Filter>Source Files\Objects\Vehicle</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Objects\BodyVisual\BodyPoseDriver.cpp">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Objects\BodyVisual\BodyRig.cpp">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Objects\BodyVisual\PlayerBodyVisual.cpp">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
     </ClCompile>
     <ClCompile Include="source\Objects\PlayerBody.cpp">
       <Filter>Source Files\Objects</Filter>
@@ -179,6 +191,15 @@
     </ClInclude>
     <ClInclude Include="source\Objects\MovableBody.h">
       <Filter>Source Files\Objects</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Objects\BodyVisual\BodyPoseDriver.h">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Objects\BodyVisual\BodyRig.h">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Objects\BodyVisual\PlayerBodyVisual.h">
+      <Filter>Source Files\Objects\BodyVisual</Filter>
     </ClInclude>
     <ClInclude Include="source\Objects\PlayerBody.h">
       <Filter>Source Files\Objects</Filter>

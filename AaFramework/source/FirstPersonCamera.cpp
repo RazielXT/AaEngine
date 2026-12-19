@@ -46,6 +46,29 @@ void FirstPersonCamera::turn(float angle, float duration)
 	turnRate = duration > 0 ? fabs(angle) / duration : FLT_MAX;
 }
 
+void FirstPersonCamera::setYawLimit(float centerYaw, float maxOffset)
+{
+	if (!yawLimited)
+	{
+		// Yaw is unbounded, bring it next to center once so clamping can't wrap around
+		float offset = fmodf(yaw - centerYaw + XM_PI, XM_2PI);
+		if (offset < 0)
+			offset += XM_2PI;
+		yaw = centerYaw + offset - XM_PI;
+	}
+
+	yawLimited = true;
+	yawLimitCenter = centerYaw;
+	yawLimitOffset = maxOffset;
+	applyYawLimit();
+}
+
+void FirstPersonCamera::applyYawLimit()
+{
+	if (yawLimited)
+		yaw = std::clamp(yaw, yawLimitCenter - yawLimitOffset, yawLimitCenter + yawLimitOffset);
+}
+
 void FirstPersonCamera::applyFov(float fov)
 {
 	if (fabs(fov - currentFov) < 0.01f)
@@ -72,6 +95,8 @@ void FirstPersonCamera::update(float time)
 		turnRemaining -= step;
 		if (fabs(turnRemaining) < 1e-4f)
 			turnRemaining = 0;
+
+		applyYawLimit();
 	}
 
 	if (!target)
@@ -97,7 +122,9 @@ void FirstPersonCamera::update(float time)
 
 		Vector3 target = bodyPos + Vector3::Up * eyeHeight + lookDir * 2.0f;
 
-		auto finalCamPos = limitCameraPosition(physics, camPos, target);
+		// Collision from head, look target can be inside walls in front of character
+		Vector3 pivot = bodyPos + Vector3::Up * eyeHeight;
+		auto finalCamPos = limitCameraPosition(physics, camPos, pivot);
 
 		camera.setPosition(finalCamPos);
 		camera.lookAt(target);
@@ -137,6 +164,7 @@ void FirstPersonCamera::update(float time)
 bool FirstPersonCamera::mouseMoved(int x, int y)
 {
 	yaw += x * sensitivity;
+	applyYawLimit();
 	pitch -= y * sensitivity;
 	pitch = std::clamp(pitch, -maxPitch, maxPitch);
 

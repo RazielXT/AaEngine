@@ -7,15 +7,13 @@
 
 class PhysicsManager;
 class FirstPersonCamera;
-class RenderWorld;
-class RenderEntity;
-struct GraphicsResources;
 
 // Parkour style (Mirror's Edge like) first person character built on Jolt CharacterVirtual.
 // Controls:
 //  W/S/A/D      - move, holding forward continuously builds momentum up to max pace
 //  Space        - "up" action: jump, vault, mantle onto ledges, wall run, wall climb, wall kick
 //  Shift/Ctrl/C - "down" action: slide while running, crouch, landing roll (press just before landing)
+//  Hanging on high ledge: Space climbs up when looking at ledge or jumps off when looking away, down action drops
 class PlayerBody : public MovableBody, public InputListener
 {
 public:
@@ -28,6 +26,7 @@ public:
 		WallRun,
 		WallClimb,
 		Mantle,
+		Hang,
 		Roll,
 	};
 
@@ -95,6 +94,13 @@ public:
 		float vaultMaxDepth = 1.2f;
 		float vaultMinSpeed = 4.0f;
 
+		// Ledge hang, high ledges grabbed in air or from wall climb
+		float hangMinHeight = 1.4f;		// ledge height above feet when grabbed
+		float hangDepth = 1.75f;		// feet below ledge top while hanging
+		float hangSnapSpeed = 5.0f;		// speed of moving into hang position
+		float hangLookLimit = 175.0f;	// degrees left or right from ledge direction
+		float hangReleaseCooldown = 0.6f;
+
 		// Landing
 		float lightLandingSpeed = 4.0f;	// impact speed (m/s) below which landing has no stagger
 		float mediumLandingSpeedLoss = 0.25f; // fraction of speed lost at the top of medium landing range
@@ -104,8 +110,9 @@ public:
 		float hardLandingStun = 0.7f;
 
 		// View
-		float stepRateBase = 1.4f;		// steps per second = base + perSpeed * speed
-		float stepRatePerSpeed = 0.3f;
+		float stepRateBase = 1.7f;		// steps per second at zero speed, rises with speed towards max (also drives body gait)
+		float stepRatePerSpeed = 0.4f;	// initial rise of step rate per m/s
+		float stepRateMax = 3.0f;
 		float headBobVertical = 0.04f;
 		float headBobSide = 0.025f;
 		float climbStepRate = 4.5f;		// hand over hand steps per second
@@ -135,9 +142,66 @@ public:
 	const char* getStateName() const;
 	float getMomentum() const { return momentum; }
 
-	void createVisualBody(RenderWorld& world, GraphicsResources& resources);
-	void destroyVisualBody(RenderWorld& world);
-	bool hasVisualBody() const { return visualBody != nullptr; }
+	// Read-only movement description for body visuals, refreshed every update
+	struct Motion
+	{
+		State state = State::Air;
+		float stateTime{};
+		bool grounded{};
+		bool crouched{};
+		bool stunned{};
+
+		Vector3 position;			// feet
+		Vector3 velocity;
+		Vector3 groundVelocity;
+		Vector3 groundNormal{ 0, 1, 0 };
+		Vector3 viewForward{ 0, 0, 1 };	// horizontal
+		float lookYaw{};
+		float lookPitch{};
+
+		// View effects applied to camera this frame, eye = position + (0, eyeHeight, 0) + eyeOffset
+		float eyeHeight{};
+		Vector3 eyeOffset;
+		float viewPitch{};			// added to look pitch
+		float viewRoll{};
+
+		// Footsteps, one step per PI of phase
+		float stepPhase{};
+		float stepRate{};			// steps per second
+		float stepAmount{};			// 0..1 intensity
+		// Hand over hand climbing, one reach per PI of phase
+		float climbPhase{};
+		float climbAmount{};
+		float animSide = 1.f;
+
+		Vector3 wallNormal;
+		Vector3 wallRunDir;
+		Vector3 moveDir;			// slide / roll direction
+		float rollProgress{};		// 0..1
+
+		struct
+		{
+			Vector3 top;
+			Vector3 direction;
+			bool vault{};
+			bool rising{};
+			float startY{};
+		}
+		ledge;
+
+		float height{};				// current capsule height
+		float radius{};
+	};
+	const Motion& getMotion() const { return motion; }
+
+	struct SurfaceHit
+	{
+		Vector3 point;
+		Vector3 normal;
+		float distance{};
+	};
+	// Ray cast against world ignoring this character
+	bool raycast(Vector3 origin, Vector3 direction, float length, SurfaceHit& out) const;
 
 private:
 
@@ -173,6 +237,7 @@ private:
 	JPH::Vec3 updateWallRun(float dt);
 	JPH::Vec3 updateWallClimb(float dt);
 	JPH::Vec3 updateMantle(float dt);
+	JPH::Vec3 updateHang(float dt);
 	JPH::Vec3 updateRoll(float dt);
 
 	void setState(State);
@@ -182,7 +247,7 @@ private:
 	void onLanded(float impactSpeed);
 
 	bool tryUpAction(bool fromGround);
-	bool tryLedge(JPH::Vec3 direction, float maxHeight, bool allowVault);
+	bool tryLedge(JPH::Vec3 direction, float maxHeight, bool allowVault, bool allowHang);
 	bool tryWallRun();
 	bool tryWallClimb();
 	JPH::Vec3 jump(JPH::Vec3 velocity);
@@ -205,6 +270,8 @@ private:
 	float speedToMomentum(float speed) const;
 
 	void updateView(float dt, FirstPersonCamera& view);
+	void updateMotion(const FirstPersonCamera& view);
+	Motion motion;
 
 	PhysicsManager& physics;
 
@@ -243,6 +310,7 @@ private:
 	bool mantleRising{};
 	float mantleSpeed{};
 	float mantleApproachSpeed{};
+	JPH::Vec3 hangPosition = JPH::Vec3::sZero();	// feet while hanging
 
 	// Roll / slide
 	JPH::Vec3 moveDir = JPH::Vec3::sZero();
@@ -279,6 +347,4 @@ private:
 	Vector3 cachedPosition;
 	Vector3 cachedDirection{ 0, 0, 1 };
 	Vector3 cachedVelocity;
-
-	RenderEntity* visualBody{};
 };

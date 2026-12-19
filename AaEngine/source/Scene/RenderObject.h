@@ -37,6 +37,7 @@ namespace RenderObjectFlag
 		OnlyFirstCascade = NoCascade2 | NoCascade3,
 		NoVoxelization = 1 << 4,
 		Disabled = 1 << 5,
+		ShadowOnly = 1 << 6, // rendered only into shadow maps, can be toggled any time
 	};
 }
 

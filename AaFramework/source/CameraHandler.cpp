@@ -47,8 +47,10 @@ Vector3 CameraHandler::limitCameraPosition(PhysicsManager& physics, Vector3 pos,
 	RayCastResult hit;
 	if (system->GetNarrowPhaseQuery().CastRay(ray, hit, SpecifiedBroadPhaseLayerFilter(BroadPhaseLayer(0)), SpecifiedObjectLayerFilter(4)) && hit.mFraction)
 	{
-		Logger::log("hit");
-		return target + hit.mFraction * direction;
+		// Keep some distance from the hit surface to avoid clipping into it
+		float length = direction.Length();
+		float fraction = length > 0 ? std::max(0.f, hit.mFraction - 0.2f / length) : 0.f;
+		return target + fraction * direction;
 	}
 
 	return pos;

@@ -117,6 +117,9 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 		if (technique == MaterialTechnique::Voxelize && entry.entity->hasFlag(RenderObjectFlag::NoVoxelization))
 			continue;
 
+		if (technique != MaterialTechnique::DepthShadowmap && entry.entity->hasFlag(RenderObjectFlag::ShadowOnly))
+			continue;
+
 		if (!entry.entity->isVisible(constants.info.visibility))
 			continue;
 

@@ -1,7 +1,6 @@
 #include "PlayerBody.h"
 #include "Physics/PhysicsManager.h"
 #include "FirstPersonCamera.h"
-#include "Scene/RenderWorld.h"
 #include <Jolt/Physics/Collision/Shape/CapsuleShape.h>
 #include <Jolt/Physics/Collision/Shape/RotatedTranslatedShape.h>
 #include <Jolt/Physics/Collision/RayCast.h>
@@ -135,6 +134,7 @@ const char* PlayerBody::getStateName() const
 	case State::WallRun: return "WallRun";
 	case State::WallClimb: return "WallClimb";
 	case State::Mantle: return ledge.canVault ? "Vault" : "Mantle";
+	case State::Hang: return "Hang";
 	case State::Roll: return "Roll";
 	}
 	return "";
@@ -239,6 +239,7 @@ void PlayerBody::update(float deltaTime, FirstPersonCamera& view)
 		case State::WallRun: desired = updateWallRun(dt); break;
 		case State::WallClimb: desired = updateWallClimb(dt); break;
 		case State::Mantle: desired = updateMantle(dt); break;
+		case State::Hang: desired = updateHang(dt); break;
 		case State::Roll: desired = updateRoll(dt); break;
 		}
 	}
@@ -294,14 +295,13 @@ void PlayerBody::update(float deltaTime, FirstPersonCamera& view)
 	cachedVelocity = toVector3(velocity);
 
 	updateView(dt, view);
+	updateMotion(view);
 
-	if (visualBody)
-	{
-		// cylinder.mesh: radius=1, height=1, centered
-		float height = crouched ? t.crouchHeight : t.standingHeight;
-		visualBody->setPosition(cachedPosition + Vector3(0, height * 0.5f, 0));
-		visualBody->setScale(Vector3(t.radius, height, t.radius));
-	}
+	// Hanging allows looking around to either side, but not across the back
+	if (state == State::Hang)
+		view.setYawLimit(atan2f(ledge.direction.GetX(), ledge.direction.GetZ()), DegreesToRadians(t.hangLookLimit));
+	else
+		view.clearYawLimit();
 }
 
 Vec3 PlayerBody::updateGround(float dt)
@@ -421,7 +421,7 @@ Vec3 PlayerBody::updateAir(float dt)
 	else
 	{
 		// Grab ledges automatically when moving towards them
-		if (forwardInput > 0 && tryLedge(viewForward, t.mantleMaxHeightAir, true))
+		if (forwardInput > 0 && tryLedge(viewForward, t.mantleMaxHeightAir, true, true))
 			return reevaluate();
 
 		// Jump towards a wall turns into wall climb
@@ -456,7 +456,7 @@ bool PlayerBody::tryUpAction(bool fromGround)
 {
 	auto& t = tuning;
 
-	if (tryLedge(viewForward, fromGround ? t.mantleMaxHeightGround : t.mantleMaxHeightAir, true))
+	if (tryLedge(viewForward, fromGround ? t.mantleMaxHeightGround : t.mantleMaxHeightAir, true, !fromGround))
 		return true;
 
 	if (tryWallClimb())
@@ -468,7 +468,7 @@ bool PlayerBody::tryUpAction(bool fromGround)
 	return false;
 }
 
-bool PlayerBody::tryLedge(Vec3 direction, float maxHeight, bool allowVault)
+bool PlayerBody::tryLedge(Vec3 direction, float maxHeight, bool allowVault, bool allowHang)
 {
 	auto& t = tuning;
 
@@ -485,19 +485,93 @@ bool PlayerBody::tryLedge(Vec3 direction, float maxHeight, bool allowVault)
 
 	l.canVault = allowVault && l.canVault && !l.needsCrouch && speed >= t.vaultMinSpeed && height <= t.vaultMaxHeight;
 
-	if (l.needsCrouch)
+	// High ledge grabbed from air hangs first, unless there is no free space below the ledge
+	bool hang = allowHang && !l.canVault && height >= t.hangMinHeight;
+	if (hang)
+	{
+		Vec3 wallFace = l.top - l.direction * 0.2f;
+		Vec3 hangFeet = wallFace - l.direction * (t.radius + 0.02f);
+		hangFeet.SetY(l.top.GetY() - t.hangDepth);
+
+		RayHit ground;
+		hang = shapeFits(standingShape, hangFeet) && !castRay(hangFeet + Vec3(0, 0.1f, 0), -Vec3::sAxisY(), 0.4f, ground) && setCrouched(false);
+		if (hang)
+			hangPosition = hangFeet;
+	}
+
+	if (l.needsCrouch && !hang)
 		setCrouched(true);
 
 	ledge = l;
 	input.upBuffer = 0;
+	animSide = -animSide;
+
+	if (hang)
+	{
+		setState(State::Hang);
+		return true;
+	}
+
 	mantleRising = true;
 	mantleStartY = feet().GetY();
-	animSide = -animSide;
 	mantleSpeed = ledge.canVault ? std::max(speed, t.runSpeed) : t.mantleForwardSpeed;
 	mantleApproachSpeed = std::max(0.5f, horizontal(velocity).Dot(ledge.direction));
 	setState(State::Mantle);
 
 	return true;
+}
+
+Vec3 PlayerBody::updateHang(float dt)
+{
+	auto& t = tuning;
+
+	airTime = 0;
+
+	if (stateTime > 0.15f)
+	{
+		// Down action pressed while hanging drops from the ledge
+		if (input.down && input.sinceDownPress < stateTime)
+		{
+			ledgeCooldown = t.hangReleaseCooldown;
+			lastWallNormal = ledge.wallNormal;
+			lastWallTimer = 1.0f;
+			setState(State::Air);
+			return ledge.wallNormal * 0.5f;
+		}
+
+		if (input.upBuffer > 0)
+		{
+			input.upBuffer = 0;
+
+			// Looking at the ledge climbs up, looking away jumps off the wall towards look direction
+			if (viewForward.Dot(ledge.direction) >= 0)
+			{
+				if (ledge.needsCrouch)
+					setCrouched(true);
+
+				mantleRising = true;
+				mantleStartY = feet().GetY();
+				mantleSpeed = t.mantleForwardSpeed;
+				mantleApproachSpeed = 0.5f;
+				setState(State::Mantle);
+				return reevaluate();
+			}
+
+			ledgeCooldown = t.hangReleaseCooldown;
+			lastWallNormal = ledge.wallNormal;
+			lastWallTimer = 1.0f;
+			setState(State::Air);
+			return viewForward * t.wallKickSpeed + Vec3(0, t.wallKickUpSpeed, 0);
+		}
+	}
+
+	// Pull into hang position and stay there
+	Vec3 diff = hangPosition - feet();
+	float distance = diff.Length();
+	if (distance < 1e-3f)
+		return Vec3::sZero();
+
+	return diff * (std::min(distance / dt, t.hangSnapSpeed) / distance);
 }
 
 Vec3 PlayerBody::updateMantle(float dt)
@@ -698,7 +772,7 @@ Vec3 PlayerBody::updateWallClimb(float dt)
 
 	airTime += dt;
 
-	if (tryLedge(-wallNormal, t.mantleMaxHeightAir, false))
+	if (tryLedge(-wallNormal, t.mantleMaxHeightAir, false, true))
 		return reevaluate();
 
 	RayHit hit;
@@ -1057,8 +1131,11 @@ void PlayerBody::updateView(float dt, FirstPersonCamera& view)
 			target = 0.6f;
 		blend(headBobAmount, target, 6.f);
 
+		// Cadence saturates at high speed, longer strides instead of faster steps
+		float rateRange = std::max(0.01f, t.stepRateMax - t.stepRateBase);
+		motion.stepRate = t.stepRateMax - rateRange * expf(-speed * t.stepRatePerSpeed / rateRange);
 		if (target > 0)
-			headBobPhase += dt * JPH_PI * (t.stepRateBase + t.stepRatePerSpeed * speed);
+			headBobPhase += dt * JPH_PI * motion.stepRate;
 
 		offset += Vec3(0, sinf(headBobPhase * 2.f) * t.headBobVertical * headBobAmount, 0);
 		offset += viewRight * cosf(headBobPhase) * t.headBobSide * headBobAmount;
@@ -1159,6 +1236,64 @@ void PlayerBody::updateView(float dt, FirstPersonCamera& view)
 	effects.fovOffset = std::clamp((speed - t.runSpeed) / (t.maxRunSpeed - t.runSpeed), 0.f, 1.f) * 8.f;
 
 	view.setViewEffects(effects);
+
+	motion.eyeHeight = effects.eyeHeight;
+	motion.eyeOffset = effects.offset;
+	motion.viewPitch = effects.pitch;
+	motion.viewRoll = effects.roll;
+}
+
+void PlayerBody::updateMotion(const FirstPersonCamera& view)
+{
+	auto& m = motion;
+	m.state = state;
+	m.stateTime = stateTime;
+	m.grounded = character->GetGroundState() == CharacterVirtual::EGroundState::OnGround;
+	m.crouched = crouched;
+	m.stunned = stunTimer > 0;
+
+	m.position = cachedPosition;
+	m.velocity = cachedVelocity;
+	m.groundVelocity = toVector3(character->GetGroundVelocity());
+	m.groundNormal = m.grounded ? toVector3(character->GetGroundNormal()) : Vector3::UnitY;
+	m.viewForward = cachedDirection;
+	m.lookYaw = view.getYaw();
+	m.lookPitch = view.getPitch();
+
+	m.stepPhase = headBobPhase;
+	m.stepAmount = headBobAmount;
+	m.climbPhase = climbPhase;
+	m.climbAmount = climbAmount;
+	m.animSide = animSide;
+
+	m.wallNormal = toVector3(wallNormal);
+	m.wallRunDir = toVector3(wallRunDir);
+	m.moveDir = toVector3(moveDir);
+	m.rollProgress = state == State::Roll ? smoothstep(stateTime / tuning.rollDuration) : 0.f;
+
+	m.ledge.top = toVector3(ledge.top);
+	m.ledge.direction = toVector3(ledge.direction);
+	m.ledge.vault = ledge.canVault;
+	m.ledge.rising = mantleRising;
+	m.ledge.startY = mantleStartY;
+
+	m.height = crouched ? tuning.crouchHeight : tuning.standingHeight;
+	m.radius = tuning.radius;
+}
+
+bool PlayerBody::raycast(Vector3 origin, Vector3 direction, float length, SurfaceHit& out) const
+{
+	if (!character)
+		return false;
+
+	RayHit hit;
+	if (!castRay(Vec3(origin.x, origin.y, origin.z), Vec3(direction.x, direction.y, direction.z), length, hit))
+		return false;
+
+	out.point = toVector3(hit.point);
+	out.normal = toVector3(hit.normal);
+	out.distance = hit.distance;
+	return true;
 }
 
 bool PlayerBody::keyPressed(int key)
@@ -1216,26 +1351,4 @@ Vector3 PlayerBody::getDirection() const
 Vector3 PlayerBody::getVelocity() const
 {
 	return cachedVelocity;
-}
-
-void PlayerBody::createVisualBody(RenderWorld& world, GraphicsResources& resources)
-{
-	if (visualBody)
-		return;
-
-	auto model = resources.models.getCoreModel("cylinder.mesh");
-	auto material = resources.materials.getMaterial("General");
-
-	visualBody = world.createEntity();
-	visualBody->geometry.fromModel(*model);
-	visualBody->material = material;
-}
-
-void PlayerBody::destroyVisualBody(RenderWorld& world)
-{
-	if (!visualBody)
-		return;
-
-	world.removeEntity(visualBody);
-	visualBody = nullptr;
 }

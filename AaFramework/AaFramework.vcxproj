@@ -94,6 +94,9 @@
     <ClCompile Include="source\Managers\AnimationSystem.cpp" />
     <ClCompile Include="source\Managers\RenderFacilitySystems.cpp" />
     <ClCompile Include="source\Managers\WaterSystem.cpp" />
+    <ClCompile Include="source\Objects\BodyVisual\BodyPoseDriver.cpp" />
+    <ClCompile Include="source\Objects\BodyVisual\BodyRig.cpp" />
+    <ClCompile Include="source\Objects\BodyVisual\PlayerBodyVisual.cpp" />
     <ClCompile Include="source\Objects\PlayerBody.cpp" />
     <ClCompile Include="source\Objects\SplineConstruction.cpp" />
     <ClCompile Include="source\Objects\Vehicle\ArcadeMotorcycle.cpp" />
@@ -126,6 +129,9 @@
     <ClInclude Include="source\Managers\RenderFacilitySystems.h" />
     <ClInclude Include="source\Managers\WaterSystem.h" />
     <ClInclude Include="source\Objects\MovableBody.h" />
+    <ClInclude Include="source\Objects\BodyVisual\BodyPoseDriver.h" />
+    <ClInclude Include="source\Objects\BodyVisual\BodyRig.h" />
+    <ClInclude Include="source\Objects\BodyVisual\PlayerBodyVisual.h" />
     <ClInclude Include="source\Objects\PlayerBody.h" />
     <ClInclude Include="source\Objects\SplineConstruction.h" />
     <ClInclude Include="source\Objects\Vehicle\ArcadeMotorcycle.h" />

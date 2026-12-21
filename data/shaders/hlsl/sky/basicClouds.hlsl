@@ -49,7 +49,11 @@ float borderBlend(float2 uv, float edgeThreshold)
 
 PSInput VSMain(uint vertexID : SV_VertexID)
 {
-	const float gridWidth = 256;
+#ifdef CLOUD_SHADOWS
+	const uint gridWidth = 64;
+#else
+	const uint gridWidth = 256;
+#endif
 	const float heightScale = 12;
 	const float halfSize = 50;
 	const float falloffRadius = 1;

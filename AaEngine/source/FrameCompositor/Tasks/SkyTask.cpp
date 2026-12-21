@@ -6,7 +6,7 @@
 
 namespace
 {
-	constexpr float CaptureInterval = 0.2f;
+	constexpr float CaptureInterval = 0.5f;
 
 	struct CloudShadowParameters
 	{
@@ -29,6 +29,8 @@ SkyTask::~SkyTask()
 void SkyTask::recordCommands(RenderContext& ctx, CommandsData& cmd, CompositorPass& pass)
 {
 	auto* commandList = cmd.commandList;
+	CommandsMarker marker(commandList, "CloudShadows", PixColor::DodgerBlue);
+
 	GpuTextureStates::Transition(commandList, pass.targets);
 	auto& coverage = *pass.targets[2].texture;
 	coverage.PrepareAsRenderTarget(commandList, D3D12_RESOURCE_STATE_RENDER_TARGET, true);
@@ -135,6 +137,7 @@ void SkyTask::capture(RenderContext& ctx, ID3D12GraphicsCommandList* commandList
 
 	RenderObjectsStorage tmpStorage;
 	RenderEntity entity(tmpStorage, *provider.services.get<SkyRendering>()->getClouds());
+	entity.geometry.fromModel(provider.services.get<SkyRendering>()->getCloudShadowModel());
 	entity.material = provider.resources.materials.getMaterial("BasicCloudsShadows");
 
 	RenderObjectsVisibilityData sceneInfo;

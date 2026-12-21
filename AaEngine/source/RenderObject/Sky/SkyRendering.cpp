@@ -40,6 +40,7 @@ void SkyRendering::createClouds(RenderWorld& renderWorld, MaterialResources& mat
 	e->material = materials.getMaterial("BasicClouds", batch);
 
 	cloudsModel.CreateIndexBufferGrid(device, &batch, 256);
+	cloudShadowModel.CreateIndexBufferGrid(device, &batch, 64);
 	cloudsModel.bbox.Extents = { 0, 0, 0 };
 
 	e->geometry.fromModel(cloudsModel);
@@ -63,4 +64,9 @@ void SkyRendering::createMoon(RenderWorld& renderWorld, MaterialResources& mater
 RenderEntity* SkyRendering::getClouds() const
 {
 	return clouds;
+}
+
+VertexBufferModel& SkyRendering::getCloudShadowModel()
+{
+	return cloudShadowModel;
 }

@@ -5,6 +5,7 @@ import bloom.Bloom
 import godray.Godray
 import water.Water
 import vgi.VGI
+import clouds.CloudShadows
 
 compositor Frame
 {
@@ -37,6 +38,8 @@ compositor Frame
 
 		sync_signal Depth
 	}
+
+	ref CloudShadows()
 
 	task VoxelScene.Bounces (async_compute_queue)
 	{
@@ -110,6 +113,7 @@ compositor Frame
 		in sceneTexture:Depth
 		in SSAO.aoSmooth
 		in VGI.sceneGI
+		in CloudShadows.coverage
 		out sceneTextureTmp
 	}
 	alias sceneGI VGI.vgiFreshBlur
@@ -121,6 +125,7 @@ compositor Frame
 		in sceneTexture:Normal
 		in sceneTexture:Depth
 		in SSAO.aoSmooth
+		in CloudShadows.coverage
 		out sceneTextureTmp
 	}
 	alias sceneGI SSAO.aoSmooth2

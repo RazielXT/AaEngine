@@ -1,3 +1,5 @@
+import postprocessCommon.material
+
 material BasicClouds
 {
 	vertex_shader
@@ -28,4 +30,20 @@ material BasicClouds
 
 	technique Voxelize skip
 	technique EntityId skip
+}
+
+material BasicCloudsShadows : BasicClouds
+{
+	shader_defines CLOUD_SHADOWS
+	depth off
+}
+
+material CloudShadowResolve : PostProcess
+{
+	pixel_shader
+	{
+		file sky/cloudShadowResolve.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
 }

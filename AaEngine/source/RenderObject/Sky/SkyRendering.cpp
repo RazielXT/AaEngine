@@ -45,6 +45,8 @@ void SkyRendering::createClouds(RenderWorld& renderWorld, MaterialResources& mat
 	e->geometry.fromModel(cloudsModel);
 	e->setBoundingBox(cloudsModel.bbox);
 	e->setFlag(RenderObjectFlag::NoShadow);
+
+	clouds = e;
 }
 
 void SkyRendering::createMoon(RenderWorld& renderWorld, MaterialResources& materials, DirectX::ResourceUploadBatch& batch)
@@ -56,4 +58,9 @@ void SkyRendering::createMoon(RenderWorld& renderWorld, MaterialResources& mater
 	moon->geometry.instanceCount = 1;
 	moon->setBoundingBox({ {}, { 0, 0, 0 } });
 	moon->setFlag(RenderObjectFlag::NoShadow);
+}
+
+RenderEntity* SkyRendering::getClouds() const
+{
+	return clouds;
 }

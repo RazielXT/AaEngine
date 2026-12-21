@@ -17,6 +17,7 @@
 #include "FrameCompositor/Tasks/PrepareFrameTask.h"
 #include "FrameCompositor/Tasks/DeferredVrtComputeTask.h"
 #include "Tasks/WaterSimTask.h"
+#include "Tasks/SkyTask.h"
 
 FrameCompositor::FrameCompositor(const InitConfig& params, RenderProvider p, RenderWorld& w, ShadowMaps& shadows) : config(params), provider(p), renderWorld(w), shadowMaps(shadows)
 {
@@ -131,6 +132,10 @@ void FrameCompositor::reloadPasses()
 			else if (pass.info.task == "DeferredVRT")
 			{
 				pass.task = std::make_shared<DeferredVrtComputeTask>(provider, renderWorld);
+			}
+			else if (pass.info.task == "Sky")
+			{
+				pass.task = std::make_shared<SkyTask>(provider, renderWorld);
 			}
 			else if (auto it = externTasks.find(pass.info.task); it != externTasks.end())
 			{

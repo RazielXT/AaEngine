@@ -1,6 +1,7 @@
 #include "PostProcessCommon.hlsl"
 #include "WorldReconstruction.hlsl"
 #include "hlsl/shadows/ShadowsPssm.hlsl"
+#include "hlsl/shadows/CloudShadows.hlsl"
 #include "hlsl/sky/SkyColor.hlsl"
 #include "hlsl/common/ResourceAccess.hlsl"
 
@@ -41,6 +42,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 
 	float directShadow = getPssmShadow(worldPosition, camDistance / 8.f, dotLighting, ShadowSampler, Sky);
 	directShadow *= saturate(-10 * Sky.SunDirection.y);
+	directShadow *= getCloudTransmission(worldPosition, Sky, LinearSampler);
 
 	float ssao = ssaoMap.Sample(LinearSampler, input.TexCoord);
 

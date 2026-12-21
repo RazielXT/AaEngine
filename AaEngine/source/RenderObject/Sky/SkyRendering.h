@@ -25,8 +25,11 @@ public:
 	void createClouds(RenderWorld& renderWorld, MaterialResources& materials, ID3D12Device* device, DirectX::ResourceUploadBatch& batch);
 	void createMoon(RenderWorld& renderWorld, MaterialResources& materials, DirectX::ResourceUploadBatch& batch);
 
+	RenderEntity* getClouds() const;
+
 private:
 
+	RenderEntity* clouds{};
 	VertexBufferModel cloudsModel;
 
 	CbufferView skyParamsCbuffer;

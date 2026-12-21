@@ -25,6 +25,7 @@ ApplicationCore::ApplicationCore(TargetViewport& viewport)
 	instancingSystem(scene, entityRenderManager, renderWorld, renderServices, instancing),
 	waterSystem(scene, entityRenderManager, renderWorld, renderServices, water)
 {
+	renderServices.provide(sky);
 	renderWorld.provideObjects(ObjectType::Instanced, instancing);
 	viewport.listeners.push_back(this);
 	Vector3(-1, -1, -1).Normalize(lights.directionalLight.direction);

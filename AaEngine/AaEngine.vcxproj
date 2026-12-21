@@ -95,6 +95,7 @@
     <ClCompile Include="..\dependencies\imgui\imgui_draw.cpp" />
     <ClCompile Include="..\dependencies\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\dependencies\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="source\FrameCompositor\Tasks\SkyTask.cpp" />
     <ClCompile Include="source\FrameCompositor\Tasks\WaterSimTask.cpp" />
     <ClCompile Include="source\FrameCompositor\Tasks\DeferredVrtComputeTask.cpp" />
     <ClCompile Include="source\RenderCore\Voxels\anisoSeparate\AnisoSeparateVoxelCascade.cpp" />
@@ -203,6 +204,7 @@
     <ClInclude Include="..\dependencies\imgui\backends\imgui_impl_dx12.h" />
     <ClInclude Include="..\dependencies\imgui\backends\imgui_impl_win32.h" />
     <ClInclude Include="..\dependencies\imgui\imgui.h" />
+    <ClInclude Include="source\FrameCompositor\Tasks\SkyTask.h" />
     <ClInclude Include="source\FrameCompositor\Tasks\WaterSimTask.h" />
     <ClInclude Include="source\FrameCompositor\Tasks\DeferredVrtComputeTask.h" />
     <ClInclude Include="source\RenderCore\Voxels\anisoSeparate\AnisoSeparateVoxelCascade.h" />

@@ -121,6 +121,11 @@ PSOutput PSMain(PSInput input)
 	weightDetail *= GetTexture2D(TexIdNoises).Sample(sampler, (input.uv + float2(0, 0.5) + Time * Sky.CloudsSpeed * 1.1331) * 9).z;
 	weight = smoothstep(0.4, 1, (weight - weightDetail * 0.3));
 
+#ifdef CLOUD_SHADOWS
+	PSOutput output;
+	output.albedo = float4(1, 1, 1, smoothstep(0, 0.5, weight));
+	return output;
+#else
 	float eps = 0.01f;
 	float h  = GetHeight(input.uv) + weightDetail * 0.05;
 	float hx = GetHeight(input.uv + float2(eps, 0));
@@ -173,4 +178,5 @@ PSOutput PSMain(PSInput input)
 	output.albedo = float4(finalColor, smoothstep(0,0.5,alphaTex));
 
 	return output;
+#endif
 }

@@ -412,6 +412,9 @@
     <ClCompile Include="source\RenderCore\Voxels\anisoSeparate\AnisoSeparateVoxelization.cpp">
       <Filter>Source Files\RenderCore\Voxels\anisoSeparate</Filter>
     </ClCompile>
+    <ClCompile Include="source\FrameCompositor\Tasks\SkyTask.cpp">
+      <Filter>Source Files\FrameCompositor\Tasks</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="source\App\TargetWindow.h">
@@ -770,6 +773,9 @@
     </ClInclude>
     <ClInclude Include="source\RenderCore\Voxels\anisoSeparate\AnisoSeparateVoxelization.h">
       <Filter>Source Files\RenderCore\Voxels\anisoSeparate</Filter>
+    </ClInclude>
+    <ClInclude Include="source\FrameCompositor\Tasks\SkyTask.h">
+      <Filter>Source Files\FrameCompositor\Tasks</Filter>
     </ClInclude>
   </ItemGroup>
   <ItemGroup>

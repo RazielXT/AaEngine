@@ -29,11 +29,18 @@ public:
 		float standStepDistance = 0.25f;	// planted foot distance from rest position that triggers repositioning
 		float turnStepLift = 0.07f;
 		float maxUpperBodyTwist = 1.2f;	// torso twist towards view when body lags behind
+
+		// Arms swinging around shoulders, radians
+		float walkArmSwing = 0.35f;
+		float runArmSwing = 0.75f;
+		float walkElbowBend = 0.25f;
+		float runElbowBend = 1.45f;
+		float jumpLeadReach = 0.3f;		// extra forward reach of the lead foot when jumping forward
 	};
 	Settings settings;
 
 	void reset();
-	void update(float dt, const PlayerBody& body, const BodyRig::Proportions& proportions, BodyRig::Input& out);
+	void update(float dt, const PlayerBody& body, const BodyRig& rig, BodyRig::Input& out);
 
 private:
 
@@ -55,6 +62,7 @@ private:
 			Quaternion rotation;
 			Vector3 pole{ 0, 0, 1 };
 			float rotationWeight{};	// 0 = hand / foot continues limb direction
+			float anchorWeight{};	// 1 = position is offset from shoulder / hip (root orientation)
 		};
 		std::array<Limb, BodyRig::LimbCount> limbs;
 	};
@@ -64,6 +72,7 @@ private:
 		const PlayerBody& body;
 		const PlayerBody::Motion& m;
 		const BodyRig::Proportions& p;
+		const BodyRig& rig;	// solved in previous frame
 		float dt;
 		Vector3 rootPos;
 		Quaternion rootRot;
@@ -86,6 +95,7 @@ private:
 		float along[2]{};	// foot offset along movement direction
 		float lift[2]{};
 		float swing[2]{};	// -1 back .. 1 forward
+		float armSwing[2]{};	// smooth pendulum of the leg swing, zero velocity at extremes
 		Vector3 dir{ 0, 0, 1 };
 		float amount{};
 		float run{};
@@ -102,6 +112,8 @@ private:
 	void poseRoll(const Context& c, Pose& pose);
 
 	void neutralPose(const Context& c, Pose& pose) const;
+	// Hand offset from shoulder for arm swinging around shoulder, positive angles forward
+	static Vector3 armOffset(const BodyRig::Proportions& p, float side, float swingAngle, float elbowBend, float outward);
 	// Foot on the ground below given root space position
 	void snapFoot(const Context& c, Pose::Limb& foot, float lift) const;
 	// Projects root space position onto wall plane, keeps distance from it

@@ -125,7 +125,7 @@ void BodyRig::solve(const Input& in)
 void BodyRig::solveLimb(Bone anchor, Bone joint, Bone end, float upper, float lower, const Effector& effector)
 {
 	Vector3 a = bones[anchor].position;
-	Vector3 toTarget = effector.position - a;
+	Vector3 toTarget = effector.position + a * effector.anchorWeight - a;
 	float distance = toTarget.Length();
 	Vector3 dir = distance > 1e-5f ? toTarget / distance : -Vector3::UnitY;
 

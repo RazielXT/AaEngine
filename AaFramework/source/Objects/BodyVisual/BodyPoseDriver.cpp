@@ -218,9 +218,10 @@ std::array<float, 2> BodyPoseDriver::updateStandFeet(const Context& c, const std
 	return lift;
 }
 
-void BodyPoseDriver::update(float dt, const PlayerBody& body, const BodyRig::Proportions& proportions, BodyRig::Input& out)
+void BodyPoseDriver::update(float dt, const PlayerBody& body, const BodyRig& rig, BodyRig::Input& out)
 {
 	auto& m = body.getMotion();
+	auto& proportions = rig.proportions;
 
 	if (!initialized)
 	{
@@ -237,7 +238,7 @@ void BodyPoseDriver::update(float dt, const PlayerBody& body, const BodyRig::Pro
 	Quaternion rootInv;
 	rootRotation.Inverse(rootInv);
 
-	Context c{ body, m, proportions, dt, m.position, rootRotation, rootInv, rotate(rootRotation, Vector3::UnitZ), rotate(rootRotation, Vector3::UnitX) };
+	Context c{ body, m, proportions, rig, dt, m.position, rootRotation, rootInv, rotate(rootRotation, Vector3::UnitZ), rotate(rootRotation, Vector3::UnitX) };
 
 	if (dt > 0)
 	{
@@ -257,7 +258,7 @@ void BodyPoseDriver::update(float dt, const PlayerBody& body, const BodyRig::Pro
 			{
 				auto& h = hands[k];
 				h.planted = false;
-				h.from = c.toWorld(output.limbs[Arms[k]].position);
+				h.from = rig.get(k == 0 ? BodyRig::HandL : BodyRig::HandR).position;
 				h.position = h.from;
 				bool lead = (k == 1) == (m.animSide > 0);
 				h.t = lead ? 0.f : -0.5f;
@@ -320,7 +321,9 @@ void BodyPoseDriver::update(float dt, const PlayerBody& body, const BodyRig::Pro
 	{
 		auto& src = pose.limbs[i];
 		auto& dst = out.limbs[i];
-		dst.position = c.toWorld(src.position);
+		// Anchored part of the target comes from the shoulder / hip instead of root position
+		dst.position = c.rootPos * (1.f - src.anchorWeight) + rotate(rootRotation, src.position);
+		dst.anchorWeight = src.anchorWeight;
 		dst.rotation = then(src.rotation, rootRotation);
 		dst.pole = rotate(rootRotation, src.pole);
 		dst.rotationWeight = src.rotationWeight;
@@ -357,11 +360,26 @@ void BodyPoseDriver::neutralPose(const Context& c, Pose& pose) const
 	{
 		float side = sideOf(arm);
 		auto& hand = pose.limbs[arm];
-		hand.position = { side * (p.shoulderWidth + 0.04f), c.shoulderY() - p.armLength() * 0.92f, 0.05f + crouch * 0.25f };
+		// Relaxed, hanging from the shoulder with a slight elbow bend
+		hand.position = armOffset(p, side, 0.05f, 0.18f, 0.06f);
+		hand.anchorWeight = 1.f;
 		hand.rotation = Quaternion::Identity;
-		hand.pole = { side * 0.4f, -0.3f, -1 };
+		hand.pole = { side * 0.3f, 0, -1 };
 		hand.rotationWeight = 0;
 	}
+}
+
+Vector3 BodyPoseDriver::armOffset(const BodyRig::Proportions& p, float side, float swingAngle, float elbowBend, float outward)
+{
+	// Arm hanging down, rotated forward around shoulder, forearm rotated further by elbow bend
+	auto dir = [](float a) { return Vector3(0, -cosf(a), sinf(a)); };
+
+	Vector3 upper = dir(swingAngle) * p.upperArm;
+	Vector3 lower = dir(swingAngle + elbowBend) * p.lowerArm;
+	// Slightly shorter than full length so the elbow keeps its bend
+	Vector3 offset = (upper + lower) * 0.99f;
+	offset.x += side * outward;
+	return offset;
 }
 
 void BodyPoseDriver::snapFoot(const Context& c, Pose::Limb& foot, float lift) const
@@ -442,15 +460,20 @@ BodyPoseDriver::Gait BodyPoseDriver::computeGait(const Context& c, Vector3 local
 		float t = frac((phase - 0.75f * Pi) / (2.f * Pi) + duty * 0.5f);
 
 		if (t < duty)
+		{
 			g.along[k] = travel * (0.5f - t / duty);
+			g.armSwing[k] = cosf(Pi * t / duty);
+		}
 		else
 		{
 			float q = (t - duty) / (1.f - duty);
 			g.along[k] = travel * (-0.5f + smooth01(q));
 			g.lift[k] = lift * sinf(Pi * powf(q, 0.7f));
+			g.armSwing[k] = -cosf(Pi * q);
 		}
 
 		g.swing[k] = travel > 0.05f ? g.along[k] / (travel * 0.5f) : 0.f;
+		g.armSwing[k] *= g.amount;
 	}
 
 	return g;
@@ -501,8 +524,11 @@ void BodyPoseDriver::poseGround(const Context& c, Pose& pose)
 	else
 	{
 		std::array<float, 2> lift{};
+		// Feet carried by moving ground, and slide along with slow body drift (e.g. creeping down a slope)
+		// so they are never left behind the center of mass
+		Vector3 drift = horizontalOf(m.velocity - m.groundVelocity);
 		for (auto& f : standFeet)
-			f.position += m.groundVelocity * c.dt;
+			f.position += (m.groundVelocity + drift) * c.dt;
 
 		if (standTarget >= 1.f)
 			lift = updateStandFeet(c, rest);
@@ -530,16 +556,20 @@ void BodyPoseDriver::poseGround(const Context& c, Pose& pose)
 	float twist = upperTwist;
 	Quaternion handsTwist = axisAngle(Vector3::UnitY, twist * 0.7f);
 
-	// Arms counter swing opposite legs, bent elbows when running
+	// Arms swing around shoulders opposite to legs, elbows bend more when running and on forward swing
 	for (int arm : Arms)
 	{
 		float side = sideOf(arm);
-		float swing = -g.swing[legIndex(arm)] * g.amount;
+		float swing = -g.armSwing[legIndex(arm)];
 		auto& hand = pose.limbs[arm];
 
-		Vector3 walk = hand.position + Vector3(0, 0, swing * 0.18f);
-		Vector3 run(side * (p.shoulderWidth - 0.02f), c.shoulderY() - 0.36f + std::max(0.f, swing) * 0.12f, 0.12f + swing * 0.3f);
-		hand.position = rotate(handsTwist, Vector3::Lerp(walk, run, g.run));
+		float amplitude = lerp(settings.walkArmSwing, settings.runArmSwing, g.run);
+		float bend = lerp(settings.walkElbowBend, settings.runElbowBend, g.run) + std::max(0.f, swing) * lerp(0.2f, 0.35f, g.run);
+		// Running hands come slightly across the body on forward swing
+		float outward = lerp(0.06f, 0.08f, g.run) - std::max(0.f, swing) * 0.07f * g.run;
+		Vector3 offset = armOffset(p, side, lerp(0.f, -0.15f, g.run) + swing * amplitude, lerp(0.18f, bend, g.amount), outward);
+
+		hand.position = rotate(handsTwist, offset);
 		hand.pole = rotate(handsTwist, hand.pole);
 	}
 
@@ -551,7 +581,7 @@ void BodyPoseDriver::poseGround(const Context& c, Pose& pose)
 	sideLean = lerp(sideLean, targetSide, dampFactor(6.f, c.dt));
 
 	// Hips twist with stride, shoulders counter rotate
-	float stride = g.swing[0] * 0.12f * g.amount;
+	float stride = g.armSwing[0] * 0.12f;
 	pose.pelvis = then(pose.pelvis, axisAngle(Vector3::UnitY, stride));
 	pose.spine = then(then(then(axisAngle(Vector3::UnitX, lean), axisAngle(Vector3::UnitZ, -sideLean)), pose.spine), axisAngle(Vector3::UnitY, twist * 0.35f));
 	pose.chest = then(pose.chest, axisAngle(Vector3::UnitY, -stride * 1.8f + twist * 0.35f));
@@ -572,29 +602,33 @@ void BodyPoseDriver::poseAir(const Context& c, Pose& pose)
 	if (m.velocity.y < 0 && c.body.raycast(c.rootPos + Vector3(0, 0.3f, 0), -Vector3::UnitY, 2.3f, hit))
 		groundDistance = hit.distance - 0.3f;
 
+	// Jumping forward reaches with the lead foot to land on it first
+	float forward = saturate(c.toLocalDir(m.velocity).z / 5.f);
+
 	for (int leg : Legs)
 	{
 		float side = sideOf(leg);
 		bool lead = (side > 0) == (m.animSide > 0);
 		auto& foot = pose.limbs[leg];
 
-		Vector3 jump = lead ? Vector3(side * p.hipWidth, pelvisY - 0.5f, 0.28f) : Vector3(side * p.hipWidth, pelvisY - 0.78f, -0.18f);
-		Vector3 drop(side * (p.hipWidth + 0.04f), pelvisY - 0.8f, 0.08f);
+		float reachForward = settings.jumpLeadReach * forward;
+		Vector3 jump = lead ? Vector3(side * p.hipWidth, pelvisY - 0.5f - 0.15f * forward, 0.28f + reachForward) : Vector3(side * p.hipWidth, pelvisY - 0.78f, -0.18f - 0.1f * forward);
+		Vector3 drop = lead ? Vector3(side * (p.hipWidth + 0.03f), pelvisY - 0.8f, 0.08f + reachForward * 0.8f) : Vector3(side * (p.hipWidth + 0.03f), pelvisY - 0.72f, 0.08f - 0.2f * forward);
 		foot.position = Vector3::Lerp(jump, drop, fall);
 
 		float reach = saturate(1.f - groundDistance / 0.8f) * fall;
 		foot.position.y = lerp(foot.position.y, -groundDistance + p.ankleHeight, reach);
 		foot.position.y = std::max(foot.position.y, -groundDistance + p.ankleHeight);
 
-		foot.rotation = then(axisAngle(Vector3::UnitX, 0.35f * (1.f - reach)), foot.rotation);
+		foot.rotation = then(axisAngle(Vector3::UnitX, 0.35f * (1.f - reach) * (lead ? 1.f - forward : 1.f)), foot.rotation);
 		foot.pole = { side * 0.1f, 0, 1 };
 	}
 
 	for (int arm : Arms)
 	{
 		float side = sideOf(arm);
-		Vector3 up(side * 0.28f, c.shoulderY() - 0.15f, 0.3f);
-		Vector3 balance(side * 0.5f, c.shoulderY() - 0.1f, 0.0f);
+		Vector3 up = armOffset(p, side, 0.9f, 0.9f, 0.04f);
+		Vector3 balance = armOffset(p, side, 0.3f, 0.5f, 0.25f);
 		pose.limbs[arm].position = Vector3::Lerp(Vector3::Lerp(pose.limbs[arm].position, up, rise), balance, fall);
 	}
 
@@ -637,7 +671,7 @@ void BodyPoseDriver::poseWallRun(const Context& c, Pose& pose)
 	for (int arm : Arms)
 	{
 		float armSide = sideOf(arm);
-		float swing = -g.swing[legIndex(arm)] * g.amount;
+		float swing = -g.armSwing[legIndex(arm)];
 		auto& hand = pose.limbs[arm];
 
 		if (armSide == side)
@@ -645,11 +679,12 @@ void BodyPoseDriver::poseWallRun(const Context& c, Pose& pose)
 			// Brushing the wall
 			Vector3 local(armSide * 0.45f, c.shoulderY() - 0.1f, 0.2f + swing * 0.15f);
 			hand.position = onWall(c, local, wallPoint, wallNormal, 0.04f);
+			hand.anchorWeight = 0;
 			hand.rotation = then(fromYZ(Vector3::UnitY + c.forward, wallNormal), c.rootInv);
 			hand.rotationWeight = 1.f;
 		}
 		else
-			hand.position = { armSide * 0.55f, c.shoulderY() - 0.05f, 0.05f - swing * 0.15f };
+			hand.position = armOffset(p, armSide, 0.35f - swing * 0.3f, 0.7f, 0.3f);	// balancing away from wall
 	}
 }
 
@@ -704,6 +739,7 @@ void BodyPoseDriver::poseWallClimb(const Context& c, Pose& pose)
 
 		auto& hand = pose.limbs[arm];
 		hand.position = c.toLocal(h.position);
+		hand.anchorWeight = 0;
 		hand.rotation = palmOnWall;
 		hand.rotationWeight = h.planted ? 1.f : saturate(h.t);
 		hand.pole = { side * 0.6f, -1.f, -0.2f };
@@ -743,8 +779,10 @@ void BodyPoseDriver::poseMantle(const Context& c, Pose& pose)
 		latchWeight[k] = lerp(latchWeight[k], used && reachable ? 1.f : 0.f, dampFactor(14.f, c.dt));
 
 		auto& hand = pose.limbs[arm];
-		Vector3 free(side * 0.35f, c.shoulderY() - 0.1f, 0.25f);
+		// Free hand is shoulder relative, latched is absolute, both blend linearly with anchor weight
+		Vector3 free = armOffset(p, side, 0.8f, 0.6f, 0.12f);
 		hand.position = Vector3::Lerp(free, c.toLocal(target), latchWeight[k]);
+		hand.anchorWeight = 1.f - latchWeight[k];
 		hand.rotation = palmDown;
 		hand.rotationWeight = latchWeight[k];
 	}
@@ -780,6 +818,7 @@ void BodyPoseDriver::poseHang(const Context& c, Pose& pose)
 		float side = sideOf(arm);
 		auto& hand = pose.limbs[arm];
 		hand.position = c.toLocal(edge + dir * 0.03f + right * side * 0.22f + Vector3(0, 0.02f, 0));
+		hand.anchorWeight = 0;
 		hand.rotation = palmDown;
 		hand.rotationWeight = 1.f;
 		hand.pole = { side * 0.8f, -0.6f, -0.3f };
@@ -832,8 +871,9 @@ void BodyPoseDriver::poseSlide(const Context& c, Pose& pose)
 			foot.rotation = then(axisAngle(Vector3::UnitX, -0.5f), foot.rotation);
 	}
 
+	// Hands down at the sides for balance
 	for (int arm : Arms)
-		pose.limbs[arm].position = { sideOf(arm) * 0.45f, c.shoulderY() - 0.35f, -0.05f };
+		pose.limbs[arm].position = armOffset(p, sideOf(arm), -0.2f, 0.4f, 0.2f);
 }
 
 void BodyPoseDriver::poseRoll(const Context& c, Pose& pose)
@@ -866,6 +906,7 @@ void BodyPoseDriver::poseRoll(const Context& c, Pose& pose)
 		float side = sideOf(arm);
 		auto& hand = pose.limbs[arm];
 		hand.position = ball({ side * 0.2f, -0.05f, 0.35f });
+		hand.anchorWeight = 0;
 		hand.pole = rotate(spin, { side, -0.5f, -0.5f });
 	}
 }
@@ -889,6 +930,7 @@ BodyPoseDriver::Pose BodyPoseDriver::blend(const Pose& a, const Pose& b, float w
 		lr.rotation = Quaternion::Slerp(la.rotation, lb.rotation, w);
 		lr.pole = Vector3::Lerp(la.pole, lb.pole, w);
 		lr.rotationWeight = lerp(la.rotationWeight, lb.rotationWeight, w);
+		lr.anchorWeight = lerp(la.anchorWeight, lb.anchorWeight, w);
 	}
 
 	return r;

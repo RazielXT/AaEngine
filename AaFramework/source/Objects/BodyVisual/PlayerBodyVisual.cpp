@@ -95,7 +95,7 @@ PlayerBodyVisual::~PlayerBodyVisual()
 void PlayerBodyVisual::update(float dt, const PlayerBody& body, bool firstPerson)
 {
 	driver.settings.firstPerson = firstPerson;
-	driver.update(dt, body, rig.proportions, input);
+	driver.update(dt, body, rig, input);
 	rig.solve(input);
 
 	for (auto& p : parts)

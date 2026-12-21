@@ -112,9 +112,13 @@ public:
 		// View
 		float stepRateBase = 1.7f;		// steps per second at zero speed, rises with speed towards max (also drives body gait)
 		float stepRatePerSpeed = 0.4f;	// initial rise of step rate per m/s
-		float stepRateMax = 3.0f;
-		float headBobVertical = 0.04f;
-		float headBobSide = 0.025f;
+		float stepRateMax = 3.4f;
+		// Head bob is felt most at walk / jog pace and fades out when sprinting for a stable, focused view
+		float headBobVertical = 0.055f;
+		float headBobSide = 0.03f;
+		float headBobPeakSpeed = 3.5f;	// m/s with strongest bob
+		float sprintHeadBob = 0.2f;		// bob intensity left at max run speed
+		float fovSmoothTime = 0.35f;	// seconds, speed fov changes are spring smoothed
 		float climbStepRate = 4.5f;		// hand over hand steps per second
 	};
 	Tuning tuning;
@@ -322,6 +326,8 @@ private:
 	float climbPhase{};
 	float landingDip{};
 	float landingDipVelocity{};
+	float fovBoost{};
+	float fovBoostVelocity{};
 	float viewRoll{};
 	float viewPitch{};
 	float climbAmount{};

@@ -91,6 +91,9 @@ public:
 		Quaternion rotation;		// hand / foot orientation
 		Vector3 pole{ 0, 0, 1 };	// direction the elbow / knee bends towards
 		float rotationWeight = 1.f;	// 0 = continue lower limb direction
+		// Target = position + anchorWeight * limb anchor (shoulder / hip), 1 makes position an offset from anchor.
+		// Linear in weight, so blending position and weight together blends the final targets.
+		float anchorWeight{};
 	};
 
 	// Everything in world space unless noted

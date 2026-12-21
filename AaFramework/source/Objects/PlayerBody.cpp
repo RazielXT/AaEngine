@@ -1126,9 +1126,14 @@ void PlayerBody::updateView(float dt, FirstPersonCamera& view)
 	{
 		float target = 0;
 		if (state == State::Ground && speed > 0.5f && stunTimer <= 0)
-			target = std::min(speed / t.maxRunSpeed, 1.f) * (crouched ? 0.5f : 1.f);
+		{
+			float rise = std::clamp((speed - 0.5f) / (t.headBobPeakSpeed - 0.5f), 0.f, 1.f);
+			float fade = std::clamp((speed - t.headBobPeakSpeed) / (t.maxRunSpeed - t.headBobPeakSpeed), 0.f, 1.f);
+			float intensity = smoothstep(rise) * (1.f - (1.f - t.sprintHeadBob) * smoothstep(fade));
+			target = std::max(intensity, 0.05f) * (crouched ? 0.6f : 1.f);
+		}
 		else if (state == State::WallRun)
-			target = 0.6f;
+			target = 0.35f;
 		blend(headBobAmount, target, 6.f);
 
 		// Cadence saturates at high speed, longer strides instead of faster steps
@@ -1233,7 +1238,18 @@ void PlayerBody::updateView(float dt, FirstPersonCamera& view)
 	effects.offset = toVector3(offset);
 	effects.pitch = pitch;
 	effects.roll = roll;
-	effects.fovOffset = std::clamp((speed - t.runSpeed) / (t.maxRunSpeed - t.runSpeed), 0.f, 1.f) * 8.f;
+	// Critically damped spring, no sudden fov jumps when speed changes abruptly (landing, kicks, walls)
+	{
+		float target = std::clamp((speed - t.runSpeed) / (t.maxRunSpeed - t.runSpeed), 0.f, 1.f) * 8.f;
+		float omega = 2.f / std::max(t.fovSmoothTime, 1e-3f);
+		float x = omega * dt;
+		float decay = 1.f / (1.f + x + 0.48f * x * x + 0.235f * x * x * x);
+		float change = fovBoost - target;
+		float temp = (fovBoostVelocity + omega * change) * dt;
+		fovBoostVelocity = (fovBoostVelocity - omega * temp) * decay;
+		fovBoost = target + (change + temp) * decay;
+	}
+	effects.fovOffset = fovBoost;
 
 	view.setViewEffects(effects);
 

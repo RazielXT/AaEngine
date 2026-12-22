@@ -54,6 +54,7 @@ void CSMain(uint3 DTid : SV_DispatchThreadID)
 
 	Texture2D<float> WaterHeight = ResourceDescriptorHeap[TexIdWaterHeight];
 	Texture2D<float2> WaterVelocity = ResourceDescriptorHeap[TexIdWaterVelocity];
+	uv = (uv * 960.0f + 32.0f) / 1024.0f;
 
 	float waterH = WaterHeight.SampleLevel(LinearSampler, uv, 0) / 50.f;
 	float2 velocity = WaterVelocity.SampleLevel(LinearSampler, uv, 0);

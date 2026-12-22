@@ -53,6 +53,7 @@ public:
 	void beginPlacement(ViewportPlacementRequest request);
 	void placeAtCursor(ViewportPlacementRequest request);
 	void cancelPlacement();
+	void beginWaterDrawing();
 	bool isPlacingFor(const ViewportTool* owner) const;
 
 	bool onClick(MouseButton);
@@ -68,7 +69,9 @@ private:
 
 	void ensureOutputDescriptor();
 	void schedulePlacementPick();
+	void scheduleViewportPickAt(float x, float y, bool transparent);
 	void drawPlacementHint() const;
+	void drawWaterPlane(Camera& camera);
 
 	XMUINT2 viewportBounds[2];
 	XMUINT2 viewportPanelSize{};
@@ -79,6 +82,16 @@ private:
 	std::unique_ptr<SelectionTool> selectionTool;
  	SplineRoadTool* splineRoadTool = nullptr;
 	std::optional<ViewportPlacementRequest> placement;
+	std::optional<ImVec2> pendingViewportPick;
+	bool drawingWater{};
+	bool waterDragStarted{};
+	bool waterDragReady{};
+	bool waterDragReleased{};
+	ImVec2 waterDragStartPosition{};
+	ImVec2 waterDragEndPosition{};
+	Vector3 waterDragOrigin{};
+	uint64_t waterPickRequestId = 0;
+	std::unordered_set<uint64_t> waterPickRequestIds;
 	uint64_t placementPickRequestId = 0;
 	std::unordered_set<uint64_t> placementPickRequestIds;
 

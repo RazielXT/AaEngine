@@ -7,6 +7,10 @@
 #include "SplineRoadTool.h"
 #include "imgui.h"
 #include "Editor/EntityPicker.h"
+#include "Scene/Camera.h"
+#include "Utils/Logger.h"
+#include <algorithm>
+#include <cmath>
 
 void ViewportPanel::DescriptorHeapAllocator::Create(ID3D12Device* device, ID3D12DescriptorHeap* heap)
 {
@@ -55,24 +59,39 @@ ViewportPanel::ViewportPanel(ApplicationCore& a, EditorSelection& sel, ImguiPane
 void ViewportPanel::scheduleViewportPick(bool transparent)
 {
 	auto [mx, my] = ImGui::GetMousePos();
+	scheduleViewportPickAt(mx, my, transparent);
+}
+
+void ViewportPanel::scheduleViewportPickAt(float mx, float my, bool transparent)
+{
 	mx -= viewportBounds[0].x;
 	my -= viewportBounds[0].y;
 	XMUINT2 viewportSize = { viewportBounds[1].x - viewportBounds[0].x, viewportBounds[1].y - viewportBounds[0].y };
-	my = viewportSize.y - my;
-	auto mouseX = (UINT)mx;
-	auto mouseY = (UINT)my;
-
-	if (mouseX >= 0 && mouseY >= 0 && mouseX < (int)viewportSize.x && mouseY < (int)viewportSize.y)
+	if (mx >= 0 && my >= 0 && mx < viewportSize.x && my < viewportSize.y)
 	{
-		EntityPicker::Get().scheduleNextPick({ { mouseX, viewportSize.y - mouseY }, transparent });
+		EntityPicker::Get().scheduleNextPick({ { static_cast<UINT>(mx), static_cast<UINT>(my) }, transparent });
 	}
 }
 
 void ViewportPanel::beginPlacement(ViewportPlacementRequest request)
 {
+	drawingWater = false;
+	waterDragStarted = false;
+	waterPickRequestId = 0;
+	pendingViewportPick.reset();
 	cancelPlacement();
 	placement = std::move(request);
 	placementPickRequestId = 0;
+}
+
+void ViewportPanel::beginWaterDrawing()
+{
+	cancelPlacement();
+	pendingViewportPick.reset();
+	setActiveTool(nullptr);
+	drawingWater = true;
+	waterDragStarted = false;
+	waterPickRequestId = 0;
 }
 
 void ViewportPanel::placeAtCursor(ViewportPlacementRequest request)
@@ -139,6 +158,33 @@ void ViewportPanel::resetOutputDescriptor()
 
 bool ViewportPanel::onClick(MouseButton button)
 {
+	const auto mouse = InputHandler::getMouseButtonPosition();
+	const bool insideViewport = mouse.x >= static_cast<LONG>(viewportBounds[0].x) &&
+		mouse.y >= static_cast<LONG>(viewportBounds[0].y) &&
+		mouse.x < static_cast<LONG>(viewportBounds[1].x) && mouse.y < static_cast<LONG>(viewportBounds[1].y);
+	if (drawingWater && (insideViewport || waterDragStarted))
+	{
+		if (button == MouseButton::Right)
+		{
+			drawingWater = false;
+			waterDragStarted = false;
+			waterPickRequestId = 0;
+			return true;
+		}
+		if (button == MouseButton::Left)
+		{
+			if (insideViewport && !waterDragStarted &&
+				!selectionTool->isModeIconAt(static_cast<float>(mouse.x), static_cast<float>(mouse.y)))
+			{
+				waterDragStartPosition = ImVec2(static_cast<float>(mouse.x), static_cast<float>(mouse.y));
+				waterDragStarted = true;
+				waterDragReady = false;
+				waterDragReleased = false;
+				waterPickRequestId = 0;
+			}
+			return true;
+		}
+	}
 	if (button == MouseButton::Right)
 	{
 		if (placement)
@@ -154,21 +200,24 @@ bool ViewportPanel::onClick(MouseButton button)
 		}
 	}
 
-	if (button == MouseButton::Left && placement)
+	if (button == MouseButton::Left && placement && insideViewport)
 	{
 		schedulePlacementPick();
 		return true;
 	}
 
-	if (activeTool && (activeTool->isInteracting() || activeTool->isOverlayActive()))
+	if (button == MouseButton::Left && selectionTool->isModeIconAt(static_cast<float>(mouse.x), static_cast<float>(mouse.y)))
 		return false;
 
-	if (button == MouseButton::Left)
+	if (button == MouseButton::Left && insideViewport)
 	{
-		scheduleViewportPick();
+		pendingViewportPick = ImVec2(static_cast<float>(mouse.x), static_cast<float>(mouse.y));
 
 		return true;
 	}
+
+	if (activeTool && (activeTool->isInteracting() || activeTool->isOverlayActive()))
+		return false;
 
 	return false;
 }
@@ -176,12 +225,19 @@ bool ViewportPanel::onClick(MouseButton button)
 void ViewportPanel::reset()
 {
 	cancelPlacement();
+	pendingViewportPick.reset();
+	drawingWater = false;
+	waterDragStarted = false;
+	waterPickRequestId = 0;
 	if (activeTool)
 		activeTool->reset();
 }
 
 void ViewportPanel::setActiveTool(ViewportTool* tool)
 {
+	drawingWater = false;
+	waterDragStarted = false;
+	waterPickRequestId = 0;
 	ViewportTool* nextTool = tool ? tool : selectionTool.get();
 	if (placement && placement->owner != nextTool)
 		cancelPlacement();
@@ -195,6 +251,139 @@ void ViewportPanel::setActiveTool(ViewportTool* tool)
 
 	if (activeTool)
 		activeTool->onActivated();
+}
+
+void ViewportPanel::drawWaterPlane(Camera& camera)
+{
+	if (!drawingWater)
+		return;
+
+	const auto& terrain = app.terrain;
+	const float tile = terrain.params.tileSize;
+	const auto boundsMin = terrain.getResidentWorldMin();
+	const float margin = tile * 32.0f / (WaterSim::HeightmapSize - 64.0f);
+	const float extent = tile * ProgressiveTerrain::GridsSize;
+	const float width = static_cast<float>(viewportBounds[1].x - viewportBounds[0].x);
+	const float height = static_cast<float>(viewportBounds[1].y - viewportBounds[0].y);
+	if (width <= 0.0f || height <= 0.0f || tile <= 0.0f)
+		return;
+
+	if (!waterDragStarted)
+	{
+		if (hovered)
+			ImGui::SetTooltip("Drag to draw water at the clicked height. Right click cancels.");
+		return;
+	}
+
+	if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+	{
+		waterDragEndPosition = ImGui::GetMousePos();
+		waterDragReleased = true;
+	}
+
+	auto mouse = waterDragReleased ? waterDragEndPosition : ImGui::GetMousePos();
+	mouse.x = std::clamp(mouse.x, static_cast<float>(viewportBounds[0].x), static_cast<float>(viewportBounds[1].x));
+	mouse.y = std::clamp(mouse.y, static_cast<float>(viewportBounds[0].y), static_cast<float>(viewportBounds[1].y));
+	const XMMATRIX projection = camera.getProjectionMatrixNoReverse();
+	const XMMATRIX view = camera.getViewMatrix();
+	auto unproject = [&](ImVec2 position, float depth)
+	{
+		return XMVector3Unproject(XMVectorSet(position.x, position.y, depth, 1),
+			static_cast<float>(viewportBounds[0].x), static_cast<float>(viewportBounds[0].y), width, height,
+			0, 1, projection, view, XMMatrixIdentity());
+	};
+
+	if (!waterPickRequestId && !waterDragReady)
+	{
+		Vector3 nearStart, farStart;
+		XMStoreFloat3(&nearStart, unproject(waterDragStartPosition, 0));
+		XMStoreFloat3(&farStart, unproject(waterDragStartPosition, 1));
+		Vector3 ray = farStart - nearStart;
+		ray.Normalize();
+		waterDragOrigin = camera.getPosition() + ray * 50.0f;
+		if (std::abs(waterDragOrigin.y - camera.getPosition().y) < 1.0f)
+			waterDragOrigin.y = camera.getPosition().y + (ray.y > 0.0f ? 1.0f : -1.0f);
+
+		waterPickRequestId = EntityPicker::Get().scheduleNextPick({
+			{ static_cast<UINT>(waterDragStartPosition.x - viewportBounds[0].x),
+			  static_cast<UINT>(waterDragStartPosition.y - viewportBounds[0].y) }, false });
+		waterPickRequestIds.insert(waterPickRequestId);
+	}
+	if (!waterDragReady)
+		return;
+
+	waterDragOrigin.x = std::clamp(waterDragOrigin.x, boundsMin.x + margin, boundsMin.x + extent - margin);
+	waterDragOrigin.z = std::clamp(waterDragOrigin.z, boundsMin.y + margin, boundsMin.y + extent - margin);
+	const float level = waterDragOrigin.y;
+	Vector3 nearPoint, farPoint;
+	XMStoreFloat3(&nearPoint, unproject(mouse, 0));
+	XMStoreFloat3(&farPoint, unproject(mouse, 1));
+	const Vector3 direction = farPoint - nearPoint;
+	bool valid = std::abs(direction.y) > 0.00001f;
+	Vector3 point{};
+	if (valid)
+	{
+		const float distance = (level - nearPoint.y) / direction.y;
+		valid = std::isfinite(distance) && distance >= 0.0f;
+		if (valid)
+		{
+			point = nearPoint + direction * distance;
+			valid = std::isfinite(point.x) && std::isfinite(point.z);
+		}
+	}
+	if (valid)
+	{
+		point.x = std::clamp(point.x, boundsMin.x + margin, boundsMin.x + extent - margin);
+		point.z = std::clamp(point.z, boundsMin.y + margin, boundsMin.y + extent - margin);
+		point.x = std::clamp(point.x, waterDragOrigin.x - tile, waterDragOrigin.x + tile);
+		point.z = std::clamp(point.z, waterDragOrigin.z - tile, waterDragOrigin.z + tile);
+	}
+
+	if (valid)
+	{
+		const Vector3 corners[] = {
+			waterDragOrigin, { point.x, level, waterDragOrigin.z },
+			point, { waterDragOrigin.x, level, point.z }
+		};
+		ImVec2 projected[4];
+		bool visible = true;
+		for (int i = 0; i < 4; ++i)
+		{
+			if ((corners[i] - camera.getPosition()).Dot(camera.getCameraDirection()) <= 0.0f)
+				visible = false;
+			Vector3 p;
+			XMStoreFloat3(&p, XMVector3Project(XMLoadFloat3(&corners[i]),
+				static_cast<float>(viewportBounds[0].x), static_cast<float>(viewportBounds[0].y), width, height,
+				0, 1, projection, view, XMMatrixIdentity()));
+			projected[i] = { p.x, p.y };
+		}
+		if (visible)
+		{
+			auto* draw = ImGui::GetWindowDrawList();
+			draw->AddConvexPolyFilled(projected, 4, IM_COL32(40, 150, 230, 60));
+			draw->AddPolyline(projected, 4, IM_COL32(80, 190, 255, 255), ImDrawFlags_Closed, 2.0f);
+		}
+	}
+
+	if (waterDragReleased)
+	{
+		if (valid)
+		{
+			ObjectTransformation t{};
+			t.position = (waterDragOrigin + point) * 0.5f;
+			t.position.y = level;
+			t.scale = { std::abs(point.x - waterDragOrigin.x), 1.0f, std::abs(point.z - waterDragOrigin.z) };
+			if (auto entity = app.waterSystem.create(t); app.scene.IsAlive(entity))
+			{
+				selection.select(entity, false);
+				drawingWater = false;
+			}
+		}
+		waterDragStarted = false;
+		waterPickRequestId = 0;
+	}
+	if (hovered)
+		ImGui::SetTooltip("Drag to draw water at %.1f. Right click cancels.", level);
 }
 
 void ViewportPanel::ensureOutputDescriptor()
@@ -242,7 +431,22 @@ void ViewportPanel::draw(Camera& camera)
 	if (EntityPicker::Get().hasPreparedPick())
 	{
 		auto pickInfo = EntityPicker::Get().getLastPick();
-		if (placementPickRequestIds.erase(pickInfo.requestId))
+		if (waterPickRequestIds.erase(pickInfo.requestId))
+		{
+			if (drawingWater && waterDragStarted && pickInfo.requestId == waterPickRequestId)
+			{
+				if (pickInfo.id)
+				{
+					if (std::isfinite(pickInfo.position.x) && std::isfinite(pickInfo.position.y) &&
+						std::isfinite(pickInfo.position.z))
+						waterDragOrigin = pickInfo.position;
+					else
+						Logger::logWarning("Water placement pick returned a non-finite position; using the camera fallback");
+				}
+				waterDragReady = true;
+			}
+		}
+		else if (placementPickRequestIds.erase(pickInfo.requestId))
 		{
 			if (placement && pickInfo.requestId == placementPickRequestId)
 			{
@@ -253,7 +457,7 @@ void ViewportPanel::draw(Camera& camera)
 					completedPlacement.place(pickInfo, camera);
 			}
 		}
-		else if (placement)
+		else if (placement || drawingWater)
 		{
 			// Ignore an ordinary pick that was already in flight when placement started.
 		}
@@ -276,6 +480,7 @@ void ViewportPanel::draw(Camera& camera)
 	}
 
 	drawPlacementHint();
+	drawWaterPlane(camera);
 
 	// on top of viewport - always draw selection tool mode icon
 	ImGui::SetCursorPosY(ImGui::GetCursorStartPos().y + 5);
@@ -286,7 +491,16 @@ void ViewportPanel::draw(Camera& camera)
 
 	// active tool draws its overlay/gizmo
 	ViewportToolContext ctx{ { viewportBounds[0], viewportBounds[1] }, camera };
-	activeTool->draw(ctx);
+	if (!drawingWater)
+		activeTool->draw(ctx);
+
+	if (pendingViewportPick)
+	{
+		if (!drawingWater && !placement && !activeTool->isInteracting() &&
+			!selectionTool->isModeIconAt(pendingViewportPick->x, pendingViewportPick->y))
+			scheduleViewportPickAt(pendingViewportPick->x, pendingViewportPick->y, false);
+		pendingViewportPick.reset();
+	}
 
 	ImGui::End();
 	ImGui::PopStyleVar();

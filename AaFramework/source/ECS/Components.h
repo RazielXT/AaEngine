@@ -79,6 +79,9 @@ namespace ECS
 	{
 		bool updateSimulation = true;
 		bool updateLod = true;
+		std::string heightTexture;
+		float minimumHeightOffset = 0.0f;
+		float maximumHeightOffset = 50.0f;
 	};
 
 	struct TerrainComponent

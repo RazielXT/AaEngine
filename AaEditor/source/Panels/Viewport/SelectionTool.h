@@ -23,6 +23,7 @@ public:
 
 	// Drawn always by ViewportPanel regardless of active tool
 	bool drawModeIcon(bool primary);
+	bool isModeIconAt(float x, float y) const;
 
 private:
 
@@ -33,4 +34,6 @@ private:
 	bool gizmoReset = false;
 	bool gizmoResetCache = false;
 	bool overlayActive = false;
+	ImVec2 modeIconMin{};
+	ImVec2 modeIconMax{};
 };

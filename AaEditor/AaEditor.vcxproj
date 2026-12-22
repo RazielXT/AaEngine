@@ -111,6 +111,7 @@
     <ClCompile Include="source\Panels\Viewport\SplineRoadTool.cpp" />
     <ClCompile Include="source\Panels\Viewport\ViewportPanel.cpp" />
     <ClCompile Include="source\Panels\WaterPaintTool.cpp" />
+    <ClCompile Include="source\Utils\FileDialog.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\dependencies\imnodes\imnodes.h" />
@@ -145,6 +146,7 @@
     <ClInclude Include="source\Panels\Viewport\ViewportPlacement.h" />
     <ClInclude Include="source\Panels\Viewport\ViewportTool.h" />
     <ClInclude Include="source\Panels\WaterPaintTool.h" />
+    <ClInclude Include="source\Utils\FileDialog.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

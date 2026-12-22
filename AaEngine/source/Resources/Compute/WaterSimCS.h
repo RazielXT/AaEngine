@@ -12,6 +12,13 @@ struct WaterSimTextures
 	UINT outVelocityMapId;
 };
 
+class WaterInitializeCS : public ComputeShader
+{
+public:
+	void dispatch(ID3D12GraphicsCommandList* commandList, UINT gridSize, UINT sourceHeight,
+		UINT outputHeight, UINT outputVelocity, UINT mode, float flatHeight, float maximumHeight);
+};
+
 class WaterSimMomentumComputeShader : public ComputeShader
 {
 public:

@@ -62,6 +62,7 @@ UINT DescriptorManager::createTextureView(FileTexture& texture)
 	{
 		srvDesc.TextureCube.MipLevels = -1;
 	}
+
 	else
 	{
 		srvDesc.Texture2D.MipLevels = -1;
@@ -74,6 +75,16 @@ UINT DescriptorManager::createTextureView(FileTexture& texture)
 	texture.srvHeapIndex = index;
 
 	return texture.srvHeapIndex;
+}
+
+void DescriptorManager::removeTextureView(FileTexture& texture)
+{
+	if (texture.srvHandle.ptr)
+	{
+		removeDescriptorIndex(texture.srvHeapIndex);
+		texture.srvHandle = {};
+		texture.srvHeapIndex = 0;
+	}
 }
 
 void DescriptorManager::createTextureView(GpuTextureResource& texture, UINT mipLevels)

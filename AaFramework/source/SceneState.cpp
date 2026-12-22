@@ -168,6 +168,22 @@ bool SceneState::save(const std::string& path, ApplicationCore& app, const Camer
 	environmentNode.append_attribute("moonOrbitAngle") = environment.moonOrbitAngle;
 	environmentNode.append_attribute("moonOrbitTilt") = environment.moonOrbitTilt;
 
+	if (const auto entity = app.waterSystem.getEntity(); app.scene.IsAlive(entity))
+	{
+		const auto* water = app.scene.GetComponent<ECS::WaterComponent>(entity);
+		const auto* transform = app.scene.GetComponent<ECS::TransformComponent>(entity);
+		if (water && transform)
+		{
+			auto node = root.append_child("Water");
+			writeTransform(node, transform->transformation);
+			node.append_attribute("heightTexture") = water->heightTexture.c_str();
+			node.append_attribute("minimumHeightOffset") = water->minimumHeightOffset;
+			node.append_attribute("maximumHeightOffset") = water->maximumHeightOffset;
+			node.append_attribute("updateSimulation") = water->updateSimulation;
+			node.append_attribute("updateLod") = water->updateLod;
+		}
+	}
+
 	for (ECS::Entity assetRoot : rootAssets(app.scene))
 	{
 		const auto* placedAsset = app.scene.GetComponent<ECS::PlacedAssetComponent>(assetRoot);
@@ -261,6 +277,28 @@ bool SceneState::load(const std::string& path, ApplicationCore& app, Camera& cam
 
 	batch.End(app.renderSystem.core.commandQueue).wait();
 
+	bool waterLoaded = true;
+	if (const auto node = root.child("Water"))
+	{
+		const auto entity = app.waterSystem.create(readTransform(node), false);
+		if (!app.scene.IsAlive(entity))
+			waterLoaded = false;
+		else
+		{
+			const float minimum = node.attribute("minimumHeightOffset").as_float(0.0f);
+			const float maximum = node.attribute("maximumHeightOffset").as_float(50.0f);
+			if (!app.waterSystem.setHeightRange(minimum, maximum) ||
+				!app.waterSystem.setHeightTexture(node.attribute("heightTexture").as_string()))
+				waterLoaded = false;
+			auto* water = app.scene.GetComponent<ECS::WaterComponent>(entity);
+			water->updateSimulation = node.attribute("updateSimulation").as_bool(true);
+			water->updateLod = node.attribute("updateLod").as_bool(true);
+			app.scene.NotifyComponentChanged<ECS::WaterComponent>(entity);
+		}
+	}
+	else
+		app.waterSystem.detach();
+
 	if (const auto environmentNode = root.child("Environment"))
 	{
 		environment.timeOfDay = environmentNode.attribute("timeOfDay").as_float(environment.timeOfDay);
@@ -278,6 +316,11 @@ bool SceneState::load(const std::string& path, ApplicationCore& app, Camera& cam
 		camera.setPitch(cameraNode.attribute("Pitch").as_float());
 	}
 
+	if (!waterLoaded)
+	{
+		Logger::logError("Scene state loaded, but water could not be fully restored: " + path);
+		return false;
+	}
 	Logger::log("Loaded scene state " + path);
 	return true;
 }

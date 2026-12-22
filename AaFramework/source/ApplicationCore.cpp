@@ -23,9 +23,10 @@ ApplicationCore::ApplicationCore(TargetViewport& viewport)
 	vegetationSystem(scene, entityRenderManager, renderWorld, renderServices, vegetation),
 	grassSystem(scene, entityRenderManager, renderWorld, renderServices, grass),
 	instancingSystem(scene, entityRenderManager, renderWorld, renderServices, instancing),
-	waterSystem(scene, entityRenderManager, renderWorld, renderServices, water)
+	waterSystem(scene, entityRenderManager, renderWorld, renderServices, water, renderSystem, resources, terrain)
 {
 	renderServices.provide(sky);
+	renderServices.provide(water);
 	renderWorld.provideObjects(ObjectType::Instanced, instancing);
 	viewport.listeners.push_back(this);
 	Vector3(-1, -1, -1).Normalize(lights.directionalLight.direction);
@@ -125,6 +126,7 @@ void ApplicationCore::renderFrame(Camera& camera)
 	params.frameIndex = renderSystem.core.frameIndex;
 	params.frameCounter++;
 
+	waterSystem.update(camera.getPosition());
 	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
 	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
 
@@ -241,7 +243,7 @@ void ApplicationCore::loadScene()
 
 		ECS::Entity environment = entityRenderManager.create("Environment", {});
 		instancingSystem.attach("Instancing", environment);
-
+		/*
 		auto sphereModel = resources.models.getCoreModel("sphere.mesh");
 		auto sphereMaterial = resources.materials.getMaterial("ConcreteSphereInstanced", batch);
 		HeightmapInstanceGroupDescription sphereGroup;
@@ -280,15 +282,13 @@ void ApplicationCore::loadScene()
 			}
 		}
 		instancingSystem.build("CPU spheres", cpuSphereGroup);
-
+		*/
 		vegetation.createChunks(renderWorld, renderSystem, resources, batch, terrain);
 		grass.createChunks(renderWorld, renderSystem, resources, batch, terrain);
-		water.initializeTarget(terrain.getHeightmap({ 0,0 }), renderWorld, { terrain.params.tileSize, terrain.params.tileSize }, terrain.getHeightmapPosition({ 0,0 }));
 
 		terrainSystem.attach("Terrain", environment);
 		vegetationSystem.attach("Vegetation", environment);
 		grassSystem.attach("Grass", environment);
-		waterSystem.attach("Water", environment);
 		initializeSplineConstructionPreview(batch);
 	}
 	terrain.postUpdateCallback = [this](ID3D12GraphicsCommandList* commandList, ProgressiveTerrain& terrain)

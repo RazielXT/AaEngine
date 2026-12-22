@@ -110,6 +110,9 @@ GridVertexInfo ReadGridVertexInfo(GridTileData tile, uint vertexID, Texture2D<fl
 
 	float2 uv = gridPosition.xz / (TilesWidth * SmallestLodTileSize);
 	float2 heightmapUv = RemapGridTextureUV(uv);
+#ifdef GRID_WATER_PADDING
+	heightmapUv = (uv * 960.0f + 32.0f) / 1024.0f;
+#endif
 
 #ifdef GRID_SAMPLE_BICUBIC
 	gridPosition.y = SampleBicubic(heightMap, sampler, heightmapUv, 1024.f);
@@ -122,6 +125,9 @@ GridVertexInfo ReadGridVertexInfo(GridTileData tile, uint vertexID, Texture2D<fl
 	gridPosition.y *= HeightScale;
 	gridPosition.xyz += ChunkWorldPosition;
 
+#ifdef GRID_WATER_PADDING
+	uv = heightmapUv;
+#endif
 #ifdef GRID_LOD_DEBUG
 	#ifdef GRID_NO_MORPHING
 	float morphMask = 0;

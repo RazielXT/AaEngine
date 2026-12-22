@@ -42,6 +42,7 @@ material WaterLake
 	default_params
 	{
 		float WaterFade 20
+		float WaterAspect 1
 		float WaterColor 0.15 0.3 0.4
 	}
 }

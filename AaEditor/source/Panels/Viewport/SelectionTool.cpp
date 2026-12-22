@@ -94,8 +94,15 @@ bool SelectionTool::drawModeIcon(bool primary)
 	bool changed = transformButtons.render(primary);
 
 	overlayActive = transformButtons.active;
+	modeIconMin = ImGui::GetItemRectMin();
+	modeIconMax = ImGui::GetItemRectMax();
 
 	return changed; // returns true when any mode button was clicked (tool should become active)
+}
+
+bool SelectionTool::isModeIconAt(float x, float y) const
+{
+	return x >= modeIconMin.x && x < modeIconMax.x && y >= modeIconMin.y && y < modeIconMax.y;
 }
 
 void SelectionTool::draw(const ViewportToolContext& ctx)
@@ -106,6 +113,13 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 	}
 
 	auto gizmoType = (ImGuizmo::OPERATION)transformButtons.options[transformButtons.current].value;
+	if (gizmoType == ImGuizmo::OPERATION::ROTATE)
+		for (const auto& entry : selection)
+			if (selection.isEcsEntity(entry) && app.scene.HasComponent<ECS::WaterComponent>(entry.entity))
+			{
+				gizmoActive = false;
+				return;
+			}
 
 	if (gizmoReset || gizmoResetCache)
 	{
@@ -208,7 +222,7 @@ void SelectionTool::draw(const ViewportToolContext& ctx)
 		}
 
 		bool wasActive = gizmoActive;
-		gizmoActive = ImGuizmo::IsOver();
+		gizmoActive = ImGuizmo::IsOver() || ImGuizmo::IsUsing();
 
 		if (!currentlyManipulated && manipulated)
 			VoxelizeSceneTask::Get().revoxelize();

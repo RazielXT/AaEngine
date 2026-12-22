@@ -19,4 +19,5 @@ private:
 	};
 	std::vector<TrackedBody> trackedBodies;
 	bool waitingForResults = false;
+	uint64_t waterRevision = 0;
 };

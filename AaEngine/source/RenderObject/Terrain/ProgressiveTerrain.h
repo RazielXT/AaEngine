@@ -38,6 +38,20 @@ public:
 
 	GpuTexture2D& getHeightmap(XMINT2 worldChunk);
 	Vector3 getHeightmapPosition(XMINT2 worldChunk) const;
+	XMINT2 getResidentGridCenter() const { return gridCenterChunk; }
+	Vector2 getResidentWorldMin() const
+	{
+		const auto p = params.chunkWorldMin({ gridCenterChunk.x - static_cast<int>(GridsSize / 2),
+			gridCenterChunk.y - static_cast<int>(GridsSize / 2) }, params.tileSize);
+		return { p.x, p.z };
+	}
+
+	// Call between frames. The output must be an R16_UNORM or R32_FLOAT UAV in
+	// NON_PIXEL_SHADER_RESOURCE state; keep its resource and descriptors alive
+	// until the next terrain update has completed on the GPU. The request samples
+	// the chunks resident at that update; uncovered texels receive 1.0. Consumers
+	// on other queues must wait for the terrain update before reading the output.
+	bool scheduleHeightmap(RenderSystem& renderSystem, const GpuTexture2D& output, Vector2 worldMin, Vector2 worldSize);
 
 	TerrainGridParams params;
 
@@ -90,12 +104,24 @@ protected:
 	FileTexture* terrainTexture;
 
 	TerrainHeightmapCS generateHeightmapCS;
+	TerrainExtractHeightmapCS extractHeightmapCS;
 	HeightmapMinMaxCS heightmapMinMaxCS;
 	HeightmapMinMaxCS heightmapMinMaxCS2;
 	GenerateHeightmapNormalsCS heightmapToNormalCS;
 	GenerateXYMips4xCS generateNormalMipsCS;
 
 	void regenerateChunk(ID3D12GraphicsCommandList* commandList, int x, int y);
+	void generateScheduledHeightmaps(ID3D12GraphicsCommandList* commandList);
+
+	struct HeightmapRequest
+	{
+		ComPtr<ID3D12Resource> output;
+		UINT outputUavIndex;
+		XMUINT2 dimensions;
+		Vector2 worldMin;
+		Vector2 worldSize;
+	};
+	std::vector<HeightmapRequest> heightmapRequests;
 
 	void dispatchChunkUpdates(const Camera& camera, const ShadowMaps& shadows, UINT frameIdx);
 	void runChunkUpdateThread(UINT threadIndex);

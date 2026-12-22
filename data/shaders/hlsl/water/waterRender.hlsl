@@ -1,4 +1,5 @@
 #define GRID_NO_PADDING
+#define GRID_WATER_PADDING
 
 //#include "hlsl/voxels/anisoSeparate/VoxelConeTracingCommon.hlsl"
 #include "hlsl/postprocess/WorldReconstruction.hlsl"
@@ -15,6 +16,7 @@ float3 WorldPosition;
 float3 CameraPosition;
 float WaterFade;
 float3 WaterColor;
+float WaterAspect;
 
 float Time;
 float2 ViewportSizeInverse;
@@ -62,6 +64,7 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	p.tileResolution = 33;
 
 	GridVertexInfo info = ReadGridVertexInfo(InstancingBuffer[instanceID], vertexID, ResourceDescriptorHeap[TexIdHeightmap], LinearSampler, p);
+	info.position.z = WorldPosition.z + (info.position.z - WorldPosition.z) * WaterAspect;
 
 
 	const float2 NormalUv = info.uv * 30 - Time * 0.03;

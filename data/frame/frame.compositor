@@ -27,6 +27,9 @@ compositor Frame
 	texture voxelDummy 128 128 DXGI_FORMAT_R8G8B8A8_UNORM
 
 	task PrepareFrame
+	{
+		sync_signal TerrainHeightmaps
+	}
 	task WaterSim.PrepareFrame
 	task PrepareFrame.Finish
 
@@ -48,6 +51,7 @@ compositor Frame
 
 	task WaterSim.Compute (async_compute_queue)
 	{
+		sync_wait TerrainHeightmaps
 		sync_signal Water
 	}
 

@@ -25,4 +25,5 @@ namespace InputHandler
 
 	void consumeInput(InputListener&);
 	void clearInput();
+	POINT getMouseButtonPosition();
 };

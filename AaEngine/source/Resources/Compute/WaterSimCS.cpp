@@ -1,5 +1,26 @@
 #include "Resources/Compute/WaterSimCS.h"
 
+void WaterInitializeCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT gridSize, UINT sourceHeight,
+	UINT outputHeight, UINT outputVelocity, UINT mode, float flatHeight, float maximumHeight)
+{
+	commandList->SetPipelineState(pipelineState.Get());
+	commandList->SetComputeRootSignature(signature);
+
+	struct Params
+	{
+		XMUINT2 gridSize;
+		UINT sourceHeight;
+		UINT outputHeight;
+		UINT outputVelocity;
+		UINT mode;
+		float flatHeight;
+		float maximumHeight;
+	} data = { { gridSize, gridSize }, sourceHeight, outputHeight, outputVelocity, mode, flatHeight, maximumHeight };
+
+	commandList->SetComputeRoot32BitConstants(0, sizeof(data) / sizeof(UINT), &data, 0);
+	commandList->Dispatch((gridSize + 7) / 8, (gridSize + 7) / 8, 1);
+}
+
 struct CSParams
 {
 	XMUINT2 gridSize;	// simulation dimensions

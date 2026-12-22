@@ -5,6 +5,8 @@
 #include <format>
 #include "RenderCore/Voxels/anisoSeparate/AnisoSeparateVoxelization.h"
 #include "Utils/Logger.h"
+#include <cmath>
+#include <limits>
 
 const UINT TextureSize = 1024;
 const UINT TerrainModelSize = 33;
@@ -30,6 +32,11 @@ ProgressiveTerrain::~ProgressiveTerrain()
 
 void ProgressiveTerrain::initialize(RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, RenderWorld& renderWorld)
 {
+	if (!heightmapRequests.empty())
+		Logger::logWarning("Discarding pending terrain heightmap requests during terrain initialization");
+	heightmapRequests.clear();
+	gridCenterChunk = { 0, 0 };
+
 	terrainTexture = resources.textures.loadFile(*renderSystem.core.device, batch, "Mountain Range Height Map PNG.png");
 	resources.descriptors.createTextureView(*terrainTexture);
 
@@ -155,10 +162,78 @@ void ProgressiveTerrain::initialize(RenderSystem& renderSystem, GraphicsResource
 	csShader = resources.shaders.getShader("generateHeightmapCS", ShaderType::Compute, ShaderRef{ "terrain/terrainGridHeightmapCS.hlsl", "CSMain", "cs_6_6" });
 	generateHeightmapCS.init(*renderSystem.core.device, *csShader);
 
+	csShader = resources.shaders.getShader("terrainExtractHeightmapCS", ShaderType::Compute, ShaderRef{ "terrain/terrainExtractHeightmapCS.hlsl", "CSMain", "cs_6_6" });
+	extractHeightmapCS.init(*renderSystem.core.device, *csShader);
+
 	csShader = resources.shaders.getShader("heightmapMinMaxCS", ShaderType::Compute, ShaderRef{ "terrain/terrainHeightmapMinMaxCS.hlsl", "CSMain", "cs_6_6" });
 	heightmapMinMaxCS.init(*renderSystem.core.device, *csShader);
 	csShader = resources.shaders.getShader("heightmapMinMaxCS2", ShaderType::Compute, ShaderRef{ "terrain/terrainHeightmapMinMaxCS.hlsl", "CSMain", "cs_6_6", {{ "GRID_NO_PADDING", "1" }} });
 	heightmapMinMaxCS2.init(*renderSystem.core.device, *csShader);
+}
+
+bool ProgressiveTerrain::scheduleHeightmap(RenderSystem& renderSystem, const GpuTexture2D& output, Vector2 worldMin, Vector2 worldSize)
+{
+	if (!entity || params.tileSize <= 0.0f || !output.texture || !output.view.uavHandle.ptr ||
+		output.depthOrArraySize != 1 || !output.width || !output.height ||
+		(output.format != DXGI_FORMAT_R16_UNORM && output.format != DXGI_FORMAT_R32_FLOAT) ||
+		!(output.texture->GetDesc().Flags & D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS) ||
+		!std::isfinite(worldMin.x) || !std::isfinite(worldMin.y) ||
+		!std::isfinite(worldSize.x) || !std::isfinite(worldSize.y) ||
+		worldSize.x <= 0.0f || worldSize.y <= 0.0f ||
+		!std::isfinite(worldMin.x + worldSize.x) || !std::isfinite(worldMin.y + worldSize.y))
+	{
+		Logger::logError("Invalid terrain heightmap extraction request");
+		return false;
+	}
+
+	for (const auto& column : terrainGridHeight)
+		for (const auto& source : column)
+			if (source.texture.Get() == output.texture.Get())
+			{
+				Logger::logError("Terrain heightmap extraction output cannot be a source chunk");
+				return false;
+			}
+
+	renderSystem.core.WaitForAllFrames();
+	heightmapRequests.push_back({ output.texture, output.view.uavHeapIndex,
+		{ output.width, output.height }, worldMin, worldSize });
+	return true;
+}
+
+void ProgressiveTerrain::generateScheduledHeightmaps(ID3D12GraphicsCommandList* commandList)
+{
+	if (heightmapRequests.empty())
+		return;
+
+	static_assert(GridsSize == TerrainExtractHeightmapCS::ChunkCount);
+	TerrainExtractHeightmapCS::Input input{};
+	input.heightmaps.fill((std::numeric_limits<UINT>::max)());
+	input.gridMinChunk = { gridCenterChunk.x - static_cast<int>(GridsSize / 2),
+		gridCenterChunk.y - static_cast<int>(GridsSize / 2) };
+	const auto gridMin = params.chunkWorldMin(input.gridMinChunk, params.tileSize);
+	input.gridWorldMin = { gridMin.x, gridMin.z };
+	input.inverseChunkSize = 1.0f / params.tileSize;
+	for (UINT x = 0; x < GridsSize; ++x)
+		for (UINT y = 0; y < GridsSize; ++y)
+			if (!chunkDirty[x][y])
+				input.heightmaps[x + y * GridsSize] = terrainGridHeight[x][y].view.srvHeapIndex;
+
+	for (const auto& request : heightmapRequests)
+	{
+		input.worldMin = request.worldMin;
+		input.worldSize = request.worldSize;
+		input.output = request.outputUavIndex;
+		input.dimensions = request.dimensions;
+
+		auto toUav = CD3DX12_RESOURCE_BARRIER::Transition(request.output.Get(),
+			D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		commandList->ResourceBarrier(1, &toUav);
+		extractHeightmapCS.dispatch(commandList, input);
+		auto toSrv = CD3DX12_RESOURCE_BARRIER::Transition(request.output.Get(),
+			D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
+		commandList->ResourceBarrier(1, &toSrv);
+	}
+	heightmapRequests.clear();
 }
 
 void ProgressiveTerrain::detach(RenderWorld& renderWorld)
@@ -219,7 +294,10 @@ void ProgressiveTerrain::regenerateChunk(ID3D12GraphicsCommandList* commandList,
 void ProgressiveTerrain::update(ID3D12GraphicsCommandList* commandList, const Camera& camera, const ShadowMaps& shadows, UINT frameIdx)
 {
 	if (!updateLod)
+	{
+		generateScheduledHeightmaps(commandList);
 		return;
+	}
 
 	XMINT2 cameraChunk = params.gridCenterAt(camera.getPosition(), params.tileSize, GridsSize);
 
@@ -288,6 +366,7 @@ void ProgressiveTerrain::update(ID3D12GraphicsCommandList* commandList, const Ca
 			}
 		}
 
+	generateScheduledHeightmaps(commandList);
 	dispatchChunkUpdates(camera, shadows, frameIdx);
 
 	if (postUpdateCallback)

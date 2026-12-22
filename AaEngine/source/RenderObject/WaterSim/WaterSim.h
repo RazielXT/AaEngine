@@ -18,13 +18,26 @@ class RenderWorld;
 class WaterSim
 {
 public:
+	static constexpr UINT HeightmapSize = 1024;
+	static constexpr float DefaultInitialWaterLevel = 20.0f;
 
 	WaterSim();
 	~WaterSim();
 
 	void initializeGpuResources(RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch);
-	void initializeTarget(const GpuTexture2D& texture, RenderWorld& w, Vector2 size, Vector3 center);
+	void initializeTarget(RenderSystem& renderSystem, const GpuTexture2D& texture, RenderWorld& w, Vector2 size, Vector3 center);
+	void configureTarget(Vector2 size, Vector3 origin, float terrainHeight, float surfaceHeight);
 	void detach(RenderWorld& renderWorld);
+
+	// Call between frames. Inputs must remain unchanged in NON_PIXEL_SHADER_RESOURCE
+	// state, with valid SRVs, until replaced. To edit an input, first wait for GPU
+	// work, update it, and call its setter again. Inputs map texel-for-texel to bounds.
+	// Water: HeightmapSize square R32_FLOAT in simulation units, not world Y.
+	// Terrain: HeightmapSize square R16_UNORM or R32_FLOAT normalized heights.
+	void setInitialWaterLevel(RenderSystem& renderSystem, float height = DefaultInitialWaterLevel);
+	bool setInitialWaterHeight(RenderSystem& renderSystem, const GpuTexture2D& texture);
+	bool setInitialWaterHeightMap(RenderSystem& renderSystem, const FileTexture& texture, float minimum, float maximum);
+	bool setTerrainHeightmap(RenderSystem& renderSystem, const GpuTexture2D& texture);
 
 	void update(RenderSystem& renderSystem, ID3D12GraphicsCommandList* commandList, float dt, UINT frameIdx, Vector3 cameraPos);
 	void updateCompute(RenderSystem& renderSystem, ID3D12GraphicsCommandList* commandList, float dt, UINT frameIdx);
@@ -47,10 +60,12 @@ public:
 
 	struct WaterBounds
 	{
-		Vector3 center;
+		Vector3 center; // Minimum X/Z of the padded simulation bounds.
 		Vector2 size;
 	};
 	WaterBounds getWaterBounds() const { return { worldCenter, worldSize }; }
+	WaterBounds getPlaneBounds() const { return { planeOrigin, planeSize }; }
+	uint64_t getSimulationRevision() const { return simulationRevision; }
 
 	// Water interaction query system
 	using InteractionQuery = WaterSimInteraction::Query;
@@ -62,6 +77,15 @@ public:
 
 private:
 
+	bool waterInitialization = true;
+	Vector3 lastCameraPos{};
+
+	const float DtPerUpdate = 1 / 60.f;
+	float updateDt = DtPerUpdate;
+	UINT waterCurrentIdx = 0;
+
+	void resetSimulation();
+	WaterInitializeCS initializeWaterCS;
 	WaterSimContinuityComputeShader continuityComputeShader;
 	WaterSimMomentumComputeShader momentumComputeShader;
 
@@ -70,7 +94,14 @@ private:
 	WaterAdjustCS waterAdjustCS;
 	WaterSmoothCS waterSmoothCS;
 
-	const GpuTexture2D* terrainHeight{};
+	ComPtr<ID3D12Resource> terrainHeight;
+	UINT terrainHeightSrvIndex{};
+	ComPtr<ID3D12Resource> initialWaterHeight;
+	UINT initialWaterHeightSrvIndex{};
+	float initialWaterLevel = DefaultInitialWaterLevel;
+	float initialWaterMaximum{};
+	UINT initialWaterMode{};
+	uint64_t simulationRevision{};
 	GpuTexture2D waterHeight[FrameCount];
 	GpuTexture2D waterVelocity[FrameCount];
 
@@ -85,8 +116,6 @@ private:
 	GenerateXYMips4xCS generateXYMips4xCS;
 	CameraWaterStateCS cameraWaterStateCS;
 
-	ComPtr<ID3D12Resource> srcWater;
-
 	VertexBufferModel waterModel;
 	MaterialInstance* waterMaterial{};
 
@@ -95,6 +124,9 @@ private:
 
 	Vector2 worldSize{};
 	Vector3 worldCenter{};
+	Vector2 planeSize{};
+	Vector3 planeOrigin{};
+	float worldHeightScale = 20.0f;
 
 	std::mutex adjustmentsMutex;
 	std::vector<WaterAdjustment> pendingAdjustments;
@@ -107,5 +139,6 @@ private:
 	WaterSimInteraction interaction;
 
 	ComPtr<ID3D12Resource> sceneRenderingStateBuffer;
+	bool sceneRenderingStateInitialized = false;
 	bool sceneRenderingStateNeedsReset = true;
 };

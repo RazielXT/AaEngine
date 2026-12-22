@@ -182,6 +182,8 @@ ObjectTransformation EditorSelection::getTransformation(const Entry& entry) cons
 
 Vector3 EditorSelection::getCenterPosition(const Entry& entry) const
 {
+	if (isEcsEntity(entry) && app.scene.HasComponent<ECS::WaterComponent>(entry.entity))
+		return getTransformation(entry).position;
 	if (auto object = getObject(entry))
 		return object.getCenterPosition();
 

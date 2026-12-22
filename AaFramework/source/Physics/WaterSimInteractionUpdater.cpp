@@ -6,7 +6,15 @@ using namespace JPH;
 
 void WaterSimInteractionUpdater::update(float dt, PhysicsManager& physics, WaterSim& water)
 {
-	auto bounds = water.getWaterBounds();
+	if (waterRevision != water.getSimulationRevision())
+	{
+		waterRevision = water.getSimulationRevision();
+		waitingForResults = false;
+		trackedBodies.clear();
+	}
+	if (!water.getRenderEntity())
+		return;
+	auto bounds = water.getPlaneBounds();
 
 	// Try to consume results from previous frame's GPU query
 	if (waitingForResults)

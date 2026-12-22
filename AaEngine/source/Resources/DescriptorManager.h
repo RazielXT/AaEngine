@@ -49,6 +49,7 @@ public:
 
 	void removeTextureView(RenderTargetTextures& textures);
 	void removeTextureView(GpuTextureResource& texture);
+	void removeTextureView(FileTexture& texture);
 	void removeUAV(GpuTextureResource& texture);
 	void removeUAV(const ShaderViewUAV&);
 	void removeUAV(const std::vector<ShaderTextureViewUAV>&);

@@ -1,16 +1,20 @@
 #include "InputHandler.h"
 #include <windows.h>
+#include <windowsx.h>
 #include <vector>
 #include "Utils/Logger.h"
 #include "hidusage.h"
 
 struct InputInfo { uint32_t message; int wParam; int lParam; };
 std::vector<InputInfo> inputs;
+POINT mouseButtonPosition{};
 
 void InputHandler::consumeInput(InputListener& listener)
 {
 	for (auto& i : inputs)
 	{
+		if (i.message == WM_LBUTTONDOWN || i.message == WM_RBUTTONDOWN || i.message == WM_MBUTTONDOWN)
+			mouseButtonPosition = { GET_X_LPARAM(i.lParam), GET_Y_LPARAM(i.lParam) };
 		switch (i.message)
 		{
 		case WM_KEYDOWN:
@@ -47,6 +51,11 @@ void InputHandler::consumeInput(InputListener& listener)
 	}
 
 	inputs.clear();
+}
+
+POINT InputHandler::getMouseButtonPosition()
+{
+	return mouseButtonPosition;
 }
 
 void InputHandler::clearInput()

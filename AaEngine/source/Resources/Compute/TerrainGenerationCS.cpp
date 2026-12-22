@@ -1,5 +1,14 @@
 #include "Resources/Compute/TerrainGenerationCS.h"
 
+void TerrainExtractHeightmapCS::dispatch(ID3D12GraphicsCommandList* commandList, const Input& input)
+{
+	static_assert(sizeof(Input) == 40 * sizeof(UINT));
+	commandList->SetPipelineState(pipelineState.Get());
+	commandList->SetComputeRootSignature(signature);
+	commandList->SetComputeRoot32BitConstants(0, sizeof(input) / sizeof(UINT), &input, 0);
+	commandList->Dispatch((input.dimensions.x + 7) / 8, (input.dimensions.y + 7) / 8, 1);
+}
+
 void TerrainHeightmapCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT w, UINT h, D3D12_GPU_DESCRIPTOR_HANDLE output, Input input)
 {
 	commandList->SetPipelineState(pipelineState.Get());

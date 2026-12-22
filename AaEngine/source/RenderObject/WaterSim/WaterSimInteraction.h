@@ -24,10 +24,11 @@ public:
 	static constexpr UINT MaxQueries = 512;
 
 	void initializeGpuResources(RenderSystem& renderSystem, const LoadedShader& shader);
+	void reset();
 	void submitQueries(const std::vector<Query>& queries);
 	bool consumeResults(std::vector<Result>& outResults);
 	void buildRequest();
-	void dispatchCompute(ID3D12GraphicsCommandList* computeList, const GpuTexture2D& waterHeightTexture, const GpuTexture2D& waterVelocityTexture, Vector3 worldCenter, Vector2 worldSize);
+	void dispatchCompute(ID3D12GraphicsCommandList* computeList, const GpuTexture2D& waterHeightTexture, const GpuTexture2D& waterVelocityTexture, Vector3 worldCenter, Vector2 worldSize, float terrainHeight);
 
 private:
 	struct Frame

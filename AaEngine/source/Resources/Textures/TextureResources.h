@@ -25,6 +25,9 @@ struct TextureFileLoadOptions
 	bool forceSrgb = false;
 };
 
+HRESULT LoadTextureFromFile(DirectX::ResourceUploadBatch& batch, ID3D12Device& device,
+	const std::string& filename, ID3D12Resource** texture, TextureFileLoadOptions options = {});
+
 class TextureResources
 {
 public:

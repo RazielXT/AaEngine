@@ -29,6 +29,9 @@
     <Filter Include="Source Files\Panels\SidePanelSections">
       <UniqueIdentifier>{d5d7bb84-1da7-4b29-bf7d-b5cbe9b12376}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Utils">
+      <UniqueIdentifier>{b6dcf3e7-ccd4-439a-8293-ebddd10618eb}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <None Include="packages.config" />
@@ -67,18 +70,18 @@
     <ClCompile Include="source\Panels\Viewport\SelectionTool.cpp">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClCompile>
-	<ClCompile Include="source\Panels\Viewport\AssetPlacementOperation.cpp">
-	  <Filter>Source Files\Panels\Viewport</Filter>
-	</ClCompile>
-  <ClCompile Include="source\Panels\Viewport\SplineRoadGizmoController.cpp">
-    <Filter>Source Files\Panels\Viewport</Filter>
-  </ClCompile>
-  <ClCompile Include="source\Panels\Viewport\SplineRoadPointEditor.cpp">
-    <Filter>Source Files\Panels\Viewport</Filter>
-  </ClCompile>
-	<ClCompile Include="source\Panels\Viewport\SplineRoadPersistence.cpp">
-	  <Filter>Source Files\Panels\Viewport</Filter>
-	</ClCompile>
+    <ClCompile Include="source\Panels\Viewport\AssetPlacementOperation.cpp">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Panels\Viewport\SplineRoadGizmoController.cpp">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Panels\Viewport\SplineRoadPointEditor.cpp">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Panels\Viewport\SplineRoadPersistence.cpp">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClCompile>
     <ClCompile Include="source\Panels\Viewport\ViewportPanel.cpp">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClCompile>
@@ -99,6 +102,9 @@
     </ClCompile>
     <ClCompile Include="source\Panels\SidePanelSections\VgiSection.cpp">
       <Filter>Source Files\Panels\SidePanelSections</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Utils\FileDialog.cpp">
+      <Filter>Source Files\Utils</Filter>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
@@ -159,27 +165,27 @@
     <ClInclude Include="source\Panels\Viewport\SelectionTool.h">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClInclude>
-	<ClInclude Include="source\Panels\Viewport\AssetPlacementOperation.h">
-	  <Filter>Source Files\Panels\Viewport</Filter>
-	</ClInclude>
-  <ClInclude Include="source\Panels\Viewport\SplineRoadGizmoController.h">
-    <Filter>Source Files\Panels\Viewport</Filter>
-  </ClInclude>
-  <ClInclude Include="source\Panels\Viewport\SplineRoadPointEditor.h">
-    <Filter>Source Files\Panels\Viewport</Filter>
-  </ClInclude>
-	<ClInclude Include="source\Panels\Viewport\SplineRoadPersistence.h">
-	  <Filter>Source Files\Panels\Viewport</Filter>
-	</ClInclude>
+    <ClInclude Include="source\Panels\Viewport\AssetPlacementOperation.h">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Panels\Viewport\SplineRoadGizmoController.h">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Panels\Viewport\SplineRoadPointEditor.h">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Panels\Viewport\SplineRoadPersistence.h">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClInclude>
     <ClInclude Include="source\Panels\Viewport\SplineRoadTool.h">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClInclude>
     <ClInclude Include="source\Panels\Viewport\ViewportPanel.h">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClInclude>
-	<ClInclude Include="source\Panels\Viewport\ViewportPlacement.h">
-	  <Filter>Source Files\Panels\Viewport</Filter>
-	</ClInclude>
+    <ClInclude Include="source\Panels\Viewport\ViewportPlacement.h">
+      <Filter>Source Files\Panels\Viewport</Filter>
+    </ClInclude>
     <ClInclude Include="source\Panels\Viewport\ViewportTool.h">
       <Filter>Source Files\Panels\Viewport</Filter>
     </ClInclude>
@@ -197,6 +203,9 @@
     </ClInclude>
     <ClInclude Include="source\Panels\SidePanelSections\VgiSection.h">
       <Filter>Source Files\Panels\SidePanelSections</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Utils\FileDialog.h">
+      <Filter>Source Files\Utils</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

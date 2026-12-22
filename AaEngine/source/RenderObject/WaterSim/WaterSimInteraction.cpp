@@ -51,6 +51,17 @@ void WaterSimInteraction::submitQueries(const std::vector<Query>& queries)
 	pendingQueries = queries;
 }
 
+void WaterSimInteraction::reset()
+{
+	std::lock_guard lock(mutex);
+	pendingQueries.clear();
+	readyResults.clear();
+	resultsReady = false;
+	for (auto& frame : frames)
+		frame = {};
+	writeIdx = 0;
+}
+
 bool WaterSimInteraction::consumeResults(std::vector<Result>& outResults)
 {
 	std::lock_guard lock(mutex);
@@ -91,7 +102,7 @@ void WaterSimInteraction::buildRequest()
 	inputBuffer[writeIdx]->Unmap(0, &written);
 }
 
-void WaterSimInteraction::dispatchCompute(ID3D12GraphicsCommandList* computeList, const GpuTexture2D& waterHeightTexture, const GpuTexture2D& waterVelocityTexture, Vector3 worldCenter, Vector2 worldSize)
+void WaterSimInteraction::dispatchCompute(ID3D12GraphicsCommandList* computeList, const GpuTexture2D& waterHeightTexture, const GpuTexture2D& waterVelocityTexture, Vector3 worldCenter, Vector2 worldSize, float terrainHeight)
 {
 	auto& frame = frames[writeIdx];
 	if (!frame.dispatched)
@@ -108,8 +119,8 @@ void WaterSimInteraction::dispatchCompute(ID3D12GraphicsCommandList* computeList
 	params.waterVelocitySrvIndex = waterVelocityTexture.view.srvHeapIndex;
 	params.worldCenter = { worldCenter.x, worldCenter.z };
 	params.worldSize = worldSize;
-	params.waterHeight = 1000;
-	params.waterHeightStart = -500;
+	params.waterHeight = terrainHeight;
+	params.waterHeightStart = worldCenter.y;
 
 	computeShader.dispatch(computeList, params, inputBuffer[writeIdx].Get(), outputBuffer[writeIdx].Get());
 

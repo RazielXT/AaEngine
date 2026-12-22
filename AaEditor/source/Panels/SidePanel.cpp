@@ -13,6 +13,7 @@
 #include "FrameCompositor/Tasks/SceneRenderTask.h"
 #include "FrameCompositor/Tasks/VoxelizeSceneTask.h"
 #include "SceneState.h"
+#include "Utils/FileDialog.h"
 
 static WaterPaintTool* waterPaintTool;
 
@@ -62,6 +63,8 @@ void SidePanel::draw(Camera& camera)
 
 	if (ImGui::CollapsingHeader("Scene"))
 	{
+		if (ImGui::Button("Draw water plane"))
+			viewportPanel.beginWaterDrawing();
 		sceneTree.draw();
 
 		if (!selection.empty())
@@ -248,6 +251,41 @@ void SidePanel::draw(Camera& camera)
 				changed |= ImGui::Checkbox("Update LOD", &water->updateLod);
 				if (changed)
 					app.scene.NotifyComponentChanged<ECS::WaterComponent>(selectedEntity);
+
+				auto* transform = app.scene.GetComponent<ECS::TransformComponent>(selectedEntity);
+				if (transform)
+				{
+					float level = transform->transformation.position.y;
+					if (ImGui::DragFloat("Water level", &level, 1.0f))
+					{
+						transform->transformation.position.y = level;
+						app.scene.NotifyComponentChanged<ECS::TransformComponent>(selectedEntity);
+					}
+				}
+				static ECS::Entity pathEntity{};
+				if (pathEntity != selectedEntity)
+				{
+					pathEntity = selectedEntity;
+				}
+				if (ImGui::Button("Load height texture"))
+				{
+					char dir[MAX_PATH];
+					GetCurrentDirectoryA(MAX_PATH, dir);
+					if (auto path = ShowOpenFileDialog("Load height texture", "*.*", dir))
+					{
+						app.waterSystem.setHeightTexture(*path);
+					}
+				}
+				ImGui::SameLine();
+				if (ImGui::Button("Flat height"))
+					app.waterSystem.setHeightTexture("");
+				float minHeight = water->minimumHeightOffset;
+				float maxHeight = water->maximumHeightOffset;
+				bool rangeChanged = ImGui::DragFloat("Minimum height offset", &minHeight, 0.5f);
+				rangeChanged |= ImGui::DragFloat("Maximum height offset", &maxHeight, 0.5f);
+				if (rangeChanged)
+					app.waterSystem.setHeightRange(minHeight, maxHeight);
+				ImGui::TextDisabled("Texture red channel maps from minimum to maximum, relative to water level.");
 
 				if (ImGui::Button("Remove Water Component"))
 					app.scene.RemoveComponent<ECS::WaterComponent>(selectedEntity);

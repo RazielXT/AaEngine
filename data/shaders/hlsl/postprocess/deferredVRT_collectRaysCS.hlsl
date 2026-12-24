@@ -56,7 +56,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 		bool hit = (info & DEFERRED_VRT_RESULT_HIT) != 0;
 		float3 direction = UnpackDirection(rayResult.packedDirection);
 
-		float3 radiance = hit ? UnpackRadianceHalf3(rayResult.packedRadianceInfo) : DeferredVrtSkyRadiance(direction, Sky, LinearSampler);
+		float3 radiance = SanitizeRadiance(hit ? UnpackRadianceHalf3(rayResult.packedRadianceInfo) : DeferredVrtSkyRadiance(direction, Sky, LinearSampler));
 		sum += float4(radiance, hit ? 1.0f : 0.0f);
 
 		// RIS weight p^/p = luminance * cos / (cos / PI); the cosine cancels exactly for cosine-weighted rays

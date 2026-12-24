@@ -137,6 +137,9 @@ float4 CatmullRomHistory(float2 prevPos, VgiSurface surface, float2 fullSize, fl
 PSOutput PSMain(VS_OUTPUT input)
 {
 	float4 current = currentRays.Load(int3(input.Position.xy, 0));
+	// A non-finite input would stick in history forever on static pixels (lerp keeps NaN)
+	if (!all(isfinite(current)))
+		current = 0;
 	float luminance = GiLuminance(current.rgb);
 
 	PSOutput output;
@@ -166,8 +169,8 @@ PSOutput PSMain(VS_OUTPUT input)
 	float4 accumulated = BilateralBilinearHistory(prevPos, surface, fullSize, historyMoments, historyWeight, allAccepted, colorMin, colorMax);
 
 	// If every tap was rejected, the reprojected history is invalid for this pixel
-	// (typical on disocclusion edges when rotating the camera).
-	if (historyWeight <= 1e-5f)
+	// (typical on disocclusion edges when rotating the camera). Corrupted history restarts too.
+	if (historyWeight <= 1e-5f || !all(isfinite(accumulated)) || !all(isfinite(historyMoments)))
 		return output;
 
 	// Moments stay bilinear (they are statistics, not displayed)

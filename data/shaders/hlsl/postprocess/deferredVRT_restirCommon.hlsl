@@ -38,6 +38,25 @@ uint2 PackRadianceHalf3(float3 L)
 	return uint2(h.x | (h.y << 16), h.z);
 }
 
+// Radiance entering reservoirs: finite, non-negative and inside half range (packing above 65504 gives inf)
+float3 SanitizeRadiance(float3 L)
+{
+	return all(isfinite(L)) ? clamp(L, 0.0f, 60000.0f) : 0.0f;
+}
+
+// Below this p^ a sample contributes nothing visible; dividing by it (especially when the GPU flushes
+// M * p^ to zero as a denormal) produces inf W, and inf * 0 radiance channels become NaN
+static const float RestirMinTarget = 1e-6f;
+
+float RestirFinalizeW(float weightSum, float M, float target)
+{
+	if (target < RestirMinTarget || M <= 0.0f)
+		return 0.0f;
+
+	float W = weightSum / (M * target);
+	return isfinite(W) ? W : 0.0f;
+}
+
 float3 UnpackRadianceHalf3(uint2 p)
 {
 	return f16tof32(uint3(p.x & 0xffffu, p.x >> 16, p.y & 0xffffu));
@@ -95,10 +114,11 @@ bool RestirStream(inout DeferredVrtReservoir r, float weight, float random)
 float3 DeferredVrtSkyRadiance(float3 dir, SkyParams sky, SamplerState linearSampler)
 {
 	float3 skyColor = getSkyColor(dir, sky, linearSampler);
+	skyColor *= step(0, sky.SunDirection.y);
 
 	float t = saturate(dir.y * 0.75 + 0.25);
-	float3 bottomColor = float3(0.1, 0.15, 0.2);
-	return lerp(bottomColor, skyColor, 1 - t) * 0.3f;
+	float3 ambientColor = getSkyColor(sky.SunDirection, sky, linearSampler) * 0.5f + float3(0.1, 0.15, 0.2) * saturate(sky.SunDirection.y);
+	return lerp(ambientColor, skyColor, 1 - t * 0.6f);
 }
 
 float3 DeferredVrtSampleDirection(DeferredVrtReservoir r, float3 origin)
@@ -106,7 +126,9 @@ float3 DeferredVrtSampleDirection(DeferredVrtReservoir r, float3 origin)
 	if (r.sampleInfo & DEFERRED_VRT_SAMPLE_SKY)
 		return r.samplePos;
 
-	return normalize(r.samplePos - origin);
+	float3 toSample = r.samplePos - origin;
+	float len2 = dot(toSample, toSample);
+	return len2 > 1e-12f ? toSample * rsqrt(len2) : float3(0, 0, 0); // zero direction gives p^ = 0
 }
 
 float DeferredVrtTarget(float3 L, float3 dir, float3 normal, out float cosTheta)
@@ -120,7 +142,7 @@ float DeferredVrtTarget(float3 L, float3 dir, float3 normal, out float cosTheta)
 float3 DeferredVrtRefreshRadiance(DeferredVrtReservoir r, float3 dir, AnisoSeparateSceneVoxelCbufferIndexed voxelInfo, SkyParams sky, SamplerState linearSampler)
 {
 	if (r.sampleInfo & DEFERRED_VRT_SAMPLE_SKY)
-		return DeferredVrtSkyRadiance(dir, sky, linearSampler);
+		return SanitizeRadiance(DeferredVrtSkyRadiance(dir, sky, linearSampler));
 
 	uint face = (r.sampleInfo >> 2) & 7u;
 	float3 faceNormal = DeferredVrtFaceNormal(face);
@@ -140,5 +162,5 @@ float3 DeferredVrtRefreshRadiance(DeferredVrtReservoir r, float3 dir, AnisoSepar
 		return UnpackRadianceHalf3(r.packedRadiance);
 
 	Texture3D<float4> faceTex = GetTexture3D(GetFaceTexId(cascade, face));
-	return faceTex.Load(int4(voxelCoord, 0)).rgb * DEFERRED_VRT_HIT_RADIANCE_SCALE;
+	return SanitizeRadiance(faceTex.Load(int4(voxelCoord, 0)).rgb * DEFERRED_VRT_HIT_RADIANCE_SCALE);
 }

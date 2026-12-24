@@ -139,7 +139,7 @@ void main(uint3 DTid : SV_DispatchThreadID)
 		}
 	}
 
-	float W = selectedTarget > 0.0f ? reservoir.W / (reservoir.M * selectedTarget) : 0.0f;
+	float W = RestirFinalizeW(reservoir.W, reservoir.M, selectedTarget);
 	float3 radiance = selectedRadiance * (selectedCos / DeferredVrtPi) * W;
 
 	float4 average = AccumulatedResults[pixelIndex].radianceOcclusion / float(max(1u, RayCount));

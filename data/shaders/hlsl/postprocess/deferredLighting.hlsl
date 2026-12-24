@@ -38,21 +38,25 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 
 	float depth = depthMap.Load(int3(input.Position.xy, 0)).r;
 	float4 worldPosition = float4(ReconstructWorldPosition(input.TexCoord, depth, InvViewProjectionMatrix), 1);
-	float camDistance = length(CameraPosition - worldPosition.xyz) * 8.f;
+	float camDistance = length(CameraPosition - worldPosition.xyz);
 
-	float directShadow = getPssmShadow(worldPosition, camDistance / 8.f, dotLighting, ShadowSampler, Sky);
+	float directShadow = getPssmShadow(worldPosition, camDistance, dotLighting, ShadowSampler, Sky);
 	directShadow *= saturate(-10 * Sky.SunDirection.y);
 	directShadow *= getCloudTransmission(worldPosition, Sky, LinearSampler);
 
 	float ssao = ssaoMap.Sample(LinearSampler, input.TexCoord);
 
-#ifndef NO_GI
-	float3 giLighting = giMap.Load(int3(input.Position.xy, 0)).rgb;// + worldNormal.y * Sky.SunColor * 0.1;// * saturate(dot(Sky.SunDirection, worldNormal) + 0.5);
-#else
-	float3 skyColor = getSkyColor(-worldNormal, Sky, LinearSampler);
-	//skyColor = skyColor * saturate(worldNormal.y);
+	//float3 skyColor = getSkyColor(-worldNormal, Sky, LinearSampler);
+	//float3 giLighting = 0.05f * abs(dot(-Sky.SunDirection, worldNormal)) + skyColor * 0.1f;
 
-	float3 giLighting = 0.05f * abs(dot(-Sky.SunDirection, worldNormal)) + skyColor * 0.1f;
+	float sunAboveBand = smoothstep(-0.2f, 0.05f, -Sky.SunDirection.y);
+	float3 ambientSourceDirection = lerp(Sky.MoonDirection, Sky.SunDirection, sunAboveBand);
+	ambientSourceDirection.y = abs(ambientSourceDirection.y);
+	float3 skyColor = getSkyColor(-worldNormal, Sky, LinearSampler);
+	float3 giLighting = skyColor * max(0.1, saturate(Sky.SunDirection.y * 10)) + (0.03f + sunAboveBand * 0.03f) * abs(dot(-ambientSourceDirection, worldNormal));
+
+#ifndef NO_GI
+	giLighting = lerp(giMap.Load(int3(input.Position.xy, 0)).rgb, giLighting, saturate((camDistance - 100) / 100));
 #endif
 
 	float3 lighting = dotLighting * Sky.SunColor * directShadow + giLighting + emmisive * 10;
@@ -69,6 +73,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float3 fogColor = getSkyColor(fogAtmDir, Sky, LinearSampler);
 
 	float fogDensity = 0.000000003;
+	camDistance *= 8;
 	float fogFactor = 1.0 - exp(-camDistance * camDistance * fogDensity);
 	finalColor.rgb = lerp(finalColor.rgb, fogColor, fogFactor);
 

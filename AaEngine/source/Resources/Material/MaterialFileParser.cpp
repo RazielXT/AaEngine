@@ -199,7 +199,7 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 					{
 						auto hexStr = value.starts_with("#") ? value.substr(1) : value.substr(2);
 
-						if (type == Type::Color)
+						if (type == Type::Color || value.starts_with("#"))
 						{
 							for (size_t i = 0; i < hexStr.size(); i += 2)
 							{

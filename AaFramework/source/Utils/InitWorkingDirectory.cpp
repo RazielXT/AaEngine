@@ -24,10 +24,16 @@ InitWorkingDirectory::InitWorkingDirectory()
 			break;
 
 		fs::path candidate_data = cwd / "data";
+
+		Logger::log("Finding directory " + candidate_data.string());
+
 		if (fs::exists(candidate_data, ec) && fs::is_directory(candidate_data, ec))
 		{
+			Logger::log("Found directory " + candidate_data.string());
+
 			if (step > 0)
 			{
+				Logger::log("Setting working directory " + cwd.string());
 				fs::current_path(cwd, ec);
 				if (ec) {
 					Logger::logError("Failed to set current working directory");
@@ -45,5 +51,6 @@ InitWorkingDirectory::InitWorkingDirectory()
 		cwd = next_cwd;
 	}
 
-	Logger::logError("Could not find './data' relative to current working directory.");
+	Logger::logError("Could not find './data' relative to current working directory");
+	exit(1);
 }

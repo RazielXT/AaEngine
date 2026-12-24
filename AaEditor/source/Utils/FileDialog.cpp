@@ -20,3 +20,15 @@ std::optional<std::string> ShowOpenFileDialog(const char* title, const char* fil
 
 	return std::string(fileName);
 }
+
+std::future<std::optional<std::string>> ShowOpenFileDialogAsync(std::string title, std::string filter, std::filesystem::path initialDirectory)
+{
+	return std::async(
+		std::launch::async,
+		[title = std::move(title),
+		filter = std::move(filter),
+		dir = std::move(initialDirectory)]() -> std::optional<std::string>
+		{
+			return ShowOpenFileDialog(title.c_str(), filter.c_str(), dir);
+		});
+}

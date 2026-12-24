@@ -267,15 +267,27 @@ void SidePanel::draw(Camera& camera)
 				{
 					pathEntity = selectedEntity;
 				}
+
+				static AsyncFileDialogResult pathDialog;
+
 				if (ImGui::Button("Load height texture"))
 				{
-					char dir[MAX_PATH];
-					GetCurrentDirectoryA(MAX_PATH, dir);
-					if (auto path = ShowOpenFileDialog("Load height texture", "*.*", dir))
+					if (!pathDialog.valid())
 					{
-						app.waterSystem.setHeightTexture(*path);
+						char dir[MAX_PATH];
+						GetCurrentDirectoryA(MAX_PATH, dir);
+						pathDialog = ShowOpenFileDialogAsync("Load height texture", "*.*", dir);
 					}
 				}
+
+				if (pathDialog.valid() && pathDialog.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+				{
+					if (auto path = pathDialog.get())
+						app.waterSystem.setHeightTexture(*path);
+
+					pathDialog = {};
+				}
+
 				ImGui::SameLine();
 				if (ImGui::Button("Flat height"))
 					app.waterSystem.setHeightTexture("");

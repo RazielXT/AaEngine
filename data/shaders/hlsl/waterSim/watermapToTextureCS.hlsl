@@ -1,67 +1,58 @@
 uint width, height;
 uint ResIdWaterMap;
-uint ResIdTerrainMap;
 uint ResIdVelocityMap;
-float2 CameraPos;
-
-SamplerState LinearSampler : register(s0);
+float2 TexelWorldSize;
+float HeightScale;
 
 RWTexture2D<float2> WaterNormal : register(u0);
 RWTexture2D<float> WaterHeight : register(u1);
 RWTexture2D<half2> WaterFlow : register(u2);
 
-float readHeight(float2 uv)
-{
-    Texture2D<float> Heightmap = ResourceDescriptorHeap[ResIdWaterMap];
-	return Heightmap.SampleLevel(LinearSampler, uv, 0);
-}
+groupshared float Heights[12][12];
 
-float readHeightPoint(int2 p)
+float readSmoothedHeight(int2 p)
 {
-    Texture2D<float> Heightmap = ResourceDescriptorHeap[ResIdWaterMap];
-	return Heightmap.Load(int3(p, 0));
-}
-
-float readTerrainHeight(float2 uv)
-{
-    Texture2D<float> Heightmap = ResourceDescriptorHeap[ResIdTerrainMap];
-	return Heightmap.SampleLevel(LinearSampler, uv, 0) * 50;
+	float value = Heights[p.y][p.x];
+	[unroll]
+	for (int y = -1; y <= 1; y++)
+	{
+		[unroll]
+		for (int x = -1; x <= 1; x++)
+			value += Heights[p.y + y][p.x + x];
+	}
+	return value / 10.0f;
 }
 
 [numthreads(8, 8, 1)]
-void CSMain(uint3 DTid : SV_DispatchThreadID)
+void CSMain(uint3 DTid : SV_DispatchThreadID, uint3 GTid : SV_GroupThreadID,
+	uint3 GId : SV_GroupID, uint groupIndex : SV_GroupIndex)
 {
+	Texture2D<float> Heightmap = ResourceDescriptorHeap[ResIdWaterMap];
+	// Two texels of halo cover smoothing plus central differences.
+	for (uint i = groupIndex; i < 144; i += 64)
+	{
+		int2 local = int2(i % 12, i / 12);
+		int2 source = clamp(int2(GId.xy * 8) + local - 2, int2(0, 0), int2(width, height) - 1);
+		Heights[local.y][local.x] = Heightmap.Load(int3(source, 0));
+	}
+	GroupMemoryBarrierWithGroupSync();
+
 	if (DTid.x >= width || DTid.y >= height)
 		return;
 
-	float heightValue = readHeightPoint(DTid.xy);
-
-	float stepWidth = 0.1f;
-
-	float2 uv = float2(DTid.x / (float)(width - 1), DTid.y / (float)(height - 1));
-	//float3 tangent = float3(0.0f, readHeight(uv + float2(2 / (float)(width - 1), 0)) - heightValue, stepWidth);
-	//float3 binormal = float3(stepWidth, readHeight(uv + float2(0, 2 / (float)(height - 1))) - heightValue, 0.0f);
-	float3 tangent = float3(0.0f, readHeightPoint(DTid.xy + int2(2, 0)) - heightValue, stepWidth);
-	float3 binormal = float3(stepWidth, readHeightPoint(DTid.xy + int2(2, 0)) - heightValue, 0.0f);
-	float3 normal = normalize(cross(tangent, binormal));
+	int2 p = int2(GTid.xy) + 2;
+	float heightValue = readSmoothedHeight(p);
+	float2 gradient = float2(
+		readSmoothedHeight(p + int2(1, 0)) - readSmoothedHeight(p - int2(1, 0)),
+		readSmoothedHeight(p + int2(0, 1)) - readSmoothedHeight(p - int2(0, 1)));
+	gradient *= HeightScale / (2.0f * TexelWorldSize);
+	float3 normal = normalize(float3(-gradient.x, 1, -gradient.y));
 
 	WaterNormal[DTid.xy] = normal.xz;
+	WaterHeight[DTid.xy] = heightValue;
 
 	Texture2D<float2> VelocityMap = ResourceDescriptorHeap[ResIdVelocityMap];
 	float2 velocity = VelocityMap.Load(int3(DTid.xy, 0));
-	WaterFlow[DTid.xy] = (half2)velocity;
-
-	float2 worldPosOffset = { 0, 0 };
-	float worldScale = 1000.0f / 1024;
-	float2 worldPos = worldScale * DTid.xy + worldPosOffset;
-
-	for (int x = -1; x <= 1; x++)
-	for (int y = -1; y <= 1; y++)
-		heightValue += readHeightPoint(DTid.xy + int2(x,y));
-	heightValue /= 10;
-
-	float terrainHeight = readTerrainHeight(uv);
-	float cameraLodOffset = 3 * saturate((length(CameraPos - worldPos) - 10) * 0.2);
-	//WaterHeight[DTid.xy] = (terrainHeight > heightValue) ? heightValue - cameraLodOffset : heightValue;
-	WaterHeight[DTid.xy] = heightValue;
+	// Simulation velocities use the solver's 0.1-unit cell spacing.
+	WaterFlow[DTid.xy] = (half2)(velocity * TexelWorldSize / 0.1f);
 }

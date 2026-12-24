@@ -41,7 +41,7 @@ uint getVegetationInfo(out VegetationInfo info, float2 coords)
 
 	info.rotation = 0;
 	info.random = RandomFrom2D(coords.xy);
-	info.scale = (25 + info.random * 35) / 8.f;
+	info.scale = 9 + info.random * 15.f;
 
 	Texture2D<float> noisemap = GetTexture2D1f(TexIdNoise);
 	float noise = noisemap.SampleLevel(LinearWrapSampler, texCoords * 4, 0);

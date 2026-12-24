@@ -93,7 +93,7 @@ void Vegetation::createSharedBuffers(GraphicsResources& resources)
 
 void Vegetation::createChunks(RenderWorld& renderWorld, RenderSystem& renderSystem, GraphicsResources& resources, ResourceUploadBatch& batch, const ProgressiveTerrain& terrain)
 {
-	vegMaterial = resources.materials.getMaterial("VegetationBillboard", batch);
+	vegMaterial = resources.materials.getMaterial("TestOctahedralBillboard", batch);
 	auto& terrainParams = terrain.params;
 	float chunkSize = terrainParams.tileSize / ChunksPerTerrainTile;
 	int half = (int)VegGridSize / 2;

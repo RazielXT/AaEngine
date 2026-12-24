@@ -23,10 +23,6 @@ material Billboard
 	{
 		file fir_norm2.dds
 	}
-	texture Edges
-	{
-		file fir_edges.png
-	}
 
 	technique Depth BillboardDepth
 	technique Voxelize skip

@@ -13,7 +13,6 @@ float DeltaTime;
 float3 ViewCameraPosition;
 uint TexIdDiffuse;
 uint TexIdNormal;
-uint TexIdEdges;
 float3 ViewCameraDirection;
 
 #ifdef ENTITY_ID
@@ -106,17 +105,6 @@ float3 ApplyTreeColorVariation(float3 baseColor, float3 otherColor, float random
     return lerp(otherColor, baseColor, rnd);
 }
 
-float3 color_blend(float3 normalTex, float3 normalTex2)
-{
-	float3 r = lerp(
-	2.0 * normalTex * normalTex2,
-	1.0 - 2.0 * (1.0 - normalTex) * (1.0 - normalTex2),
-	step(0.5, normalTex)
-);
-
-	return r;
-}
-
 GBufferOutput PSMain(PSInput input)
 {
 	SamplerState colorSampler = GetDynamicMaterialSamplerLinear();
@@ -126,16 +114,9 @@ GBufferOutput PSMain(PSInput input)
 	if (albedo.a < AlphaThreshold) discard;
 
 	float3 worldNormal = ViewCameraPosition - input.worldPosition.xyz;
-	//worldNormal.y = 0;
 	float camDistance = length(worldNormal);
 
-	//if (albedo.a * AlphaFadeThreshold < camDistance) discard;
-
 	worldNormal /= camDistance;
-	//worldNormal = -ViewCameraDirection;
-
-	float edges = GetTexture2D(TexIdEdges).Sample(colorSampler, input.uv.xy).r;
-	//worldNormal = lerp(-Sky.SunDirection, worldNormal, edges);
 
 	float3 binormal = float3(0, 1, 0);
 	float3 tangent = cross(binormal, worldNormal);
@@ -151,23 +132,14 @@ GBufferOutput PSMain(PSInput input)
 	float3 T = normalize(cross(B, N));
 	// 4. Re-calculate B to ensure exact orthonormality (optional but recommended)
 	B = cross(N, T);
-	// Construct the TBN matrix
-	// Row-major construction for mul(vector, tbn)
-	//float3x3 tbn = float3x3(T, B, N);
 
 	float3 normalTex = GetTexture2D(TexIdNormal).Sample(colorSampler, input.uv.xy).rgb;
-	//normalTex = DecodeNormalUNORM(normalTex.xy);
-	//normalTex.x = 1 - saturate(lerp(normalTex.x, (input.uv.x - 0.25) * 2, 1));
-	//normalTex.y = 0.5;
-	//normalTex.b = saturate(normalTex.b + 0.9);
-
 	float2 uv = input.uv * 2.0 - 1; // now in [-1,1]
 	float x = -uv.x;
 	float y = -uv.y * 0.5 + 0.5;
 	float z = sqrt(saturate(1.0 - x*x - y*y)); // hemisphere facing camera
 
 	normalTex = float3(x, y, z);
-	//normalTex = color_blend(normalTex, float3(x, y, z));
 
 	worldNormal = mul(normalTex.xyz, tbn);
 
@@ -191,8 +163,6 @@ void PSMainDepth(PSInput input)
 	if (albedo.a < AlphaThreshold) discard;
 
 	float camDistance = length(ViewCameraPosition - input.worldPosition.xyz);
-
-	//if (albedo.a * AlphaFadeThreshold < camDistance) discard;
 }
 
 #ifdef ENTITY_ID
@@ -207,8 +177,6 @@ EntityIdOutput PSMainEntityId(PSInput input)
 	float3 worldNormal = ViewCameraPosition - input.worldPosition.xyz;
 	worldNormal.y = 0;
 	float camDistance = length(worldNormal);
-
-	//if (albedo.a * AlphaFadeThreshold < camDistance) discard;
 
 	worldNormal /= camDistance;
 

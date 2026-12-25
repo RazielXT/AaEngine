@@ -259,7 +259,9 @@ GBufferOutput PSMain(PSInput input)
 #ifdef CHUNK_DEBUG_COLOR
 	output.albedo.a = 0.05;
 #endif
-#ifdef REFLECTIVE
+#ifdef VEGETATION_SHADOW
+	output.normals = float4(input.normal, EncodeMaterialId(GBUFFER_MATERIAL_GRASS));
+#elif defined(REFLECTIVE)
 	output.normals = float4(input.normal, EncodeSurfaceReflection(Reflectivity, Roughness));
 #else
 	output.normals = float4(input.normal, 1);

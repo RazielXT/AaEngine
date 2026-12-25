@@ -248,11 +248,6 @@ float3 HemisphereNormal(float2 inputUv, float3 worldPosition)
 	return worldNormal;
 }
 
-float3 BlendUDN(float3 n1, float3 n2)
-{
-    return normalize(float3(n1.xy + n2.xy, n1.z * n2.z));
-}
-
 GBufferOutput PSMain(PSInput input)
 {
 	SamplerState colorSampler = GetDynamicMaterialSamplerLinear();
@@ -265,7 +260,7 @@ GBufferOutput PSMain(PSInput input)
 
 	// The blended atlas normal has been transformed to world space.
 	float3 worldNormal = normalize(imp.normalOS);
-	worldNormal = lerp(worldNormal, HemisphereNormal(input.uv, input.worldPosition.xyz), 0.01f);
+	worldNormal = lerp(worldNormal, HemisphereNormal(input.uv, input.worldPosition.xyz), 0.5f);
 
 #ifdef CHUNK_DEBUG_COLOR
 	albedo = lerp(albedo, GetDebugColor(input.chunkId), 0.7);
@@ -273,7 +268,7 @@ GBufferOutput PSMain(PSInput input)
 
 	GBufferOutput output;
 	output.albedo        = float4(albedo, 0.0f);
-	output.normals       = float4(worldNormal, 1.0f);
+	output.normals       = float4(worldNormal, EncodeMaterialId(GBUFFER_MATERIAL_TREE));
 	output.motionVectors = ZeroMotionVector();
 	return output;
 }

@@ -4,6 +4,7 @@
 #include "hlsl/shadows/CloudShadows.hlsl"
 #include "hlsl/sky/SkyColor.hlsl"
 #include "hlsl/common/ResourceAccess.hlsl"
+#include "hlsl/common/ShaderOutputs.hlsl"
 
 float4x4 InvViewProjectionMatrix;
 float3 CameraPosition;
@@ -25,11 +26,23 @@ Texture2D giMap : register(t4);
 SamplerState ShadowSampler : register(s0);
 SamplerState LinearSampler : register(s1);
 
+float GetMaterialShadowFadeDistance(uint materialId)
+{
+	// Distances are in world units along the light direction.
+	switch (materialId)
+	{
+	case GBUFFER_MATERIAL_GRASS: return 0.5f;
+	case GBUFFER_MATERIAL_TREE: return 3.0f;
+	default: return 0.0f;
+	}
+}
+
 float4 PSMain(VS_OUTPUT input) : SV_TARGET
 {
 	float4 albedo = colorMap.Load(int3(input.Position.xy, 0));
 	float emmisive = albedo.w;
-	float3 worldNormal = normalMap.Load(int3(input.Position.xy, 0)).rgb;
+	float4 normalData = normalMap.Load(int3(input.Position.xy, 0));
+	float3 worldNormal = normalData.rgb;
 
 	if (all(worldNormal == float3(0,0,0))) return float4(albedo.rgb,0);
 
@@ -40,7 +53,8 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float4 worldPosition = float4(ReconstructWorldPosition(input.TexCoord, depth, InvViewProjectionMatrix), 1);
 	float camDistance = length(CameraPosition - worldPosition.xyz);
 
-	float directShadow = getPssmShadow(worldPosition, camDistance, dotLighting, ShadowSampler, Sky);
+	float softShadowDistance = GetMaterialShadowFadeDistance(DecodeMaterialId(normalData.w));
+	float directShadow = getPssmShadow(worldPosition, camDistance, dotLighting, ShadowSampler, Sky, softShadowDistance);
 	directShadow *= saturate(-10 * Sky.SunDirection.y);
 	directShadow *= getCloudTransmission(worldPosition, Sky, LinearSampler);
 

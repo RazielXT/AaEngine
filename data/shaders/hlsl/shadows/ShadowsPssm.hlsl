@@ -1,7 +1,7 @@
 #include "ShadowsCommon.hlsl"
 #include "hlsl/common/BlueNoise.hlsl"
 
-float3 getCascadeShadow(float4 wp, uint ShadowIndex, float ShadowBias, SamplerState sampler, SkyParams params)
+float3 getCascadeShadow(float4 wp, uint ShadowIndex, float ShadowBias, float softShadowDistance, SamplerState sampler, SkyParams params)
 {
 	Texture2D<float> shadowmap = ResourceDescriptorHeap[params.TexIdShadowMap0 + ShadowIndex];
 	float4 sunLookPos = mul(wp, params.ShadowMatrix[ShadowIndex]);
@@ -11,7 +11,10 @@ float3 getCascadeShadow(float4 wp, uint ShadowIndex, float ShadowBias, SamplerSt
 
 	sunLookPos.z -= ShadowBias;
 
-	float shadow = CalcShadowTermSoftPCF(shadowmap, sampler, sunLookPos.z, sunLookPos.xy, 5, params.ShadowMapSize, params.ShadowMapSizeInv);
+	// Orthographic depth gradient converts world-space distance to this cascade's depth range.
+	float4x4 shadowMatrix = params.ShadowMatrix[ShadowIndex];
+	float depthPerWorldUnit = length(float3(shadowMatrix._13, shadowMatrix._23, shadowMatrix._33));
+	float shadow = CalcShadowTermSoftPCF(shadowmap, sampler, sunLookPos.z, sunLookPos.xy, 5, params.ShadowMapSize, params.ShadowMapSizeInv, softShadowDistance * depthPerWorldUnit);
 	return float3(shadow, sunLookPos.xy);
 }
 
@@ -32,7 +35,7 @@ float shadowBorderBlend(float2 uv, float edgeThreshold)
 	return alpha;
 }
 
-float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
+float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params, float softShadowDistance)
 {
 	float biasSlopeAdjust = 1;
 
@@ -65,12 +68,12 @@ float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState
 	if (ShadowIndex < 3 && (lerpPoint - 0.5) > (d / 2))
 		ShadowIndex++;*/
 
-	float3 shadow = getCascadeShadow(wp, ShadowIndex, ShadowBias[ShadowIndex] * biasSlopeAdjust, sampler, params);
+	float3 shadow = getCascadeShadow(wp, ShadowIndex, ShadowBias[ShadowIndex] * biasSlopeAdjust, softShadowDistance, sampler, params);
 	float3 nextShadow = 1;
 
 #ifdef CFG_SHADOW_HIGH
 	if (ShadowIndex < 3)
-		nextShadow = getCascadeShadow(wp, ShadowIndex + 1, ShadowBias[ShadowIndex + 1] * biasSlopeAdjust, sampler, params);
+		nextShadow = getCascadeShadow(wp, ShadowIndex + 1, ShadowBias[ShadowIndex + 1] * biasSlopeAdjust, softShadowDistance, sampler, params);
 #else
 	if (ShadowIndex < 3)
 		lerpPoint = 0;
@@ -85,4 +88,9 @@ float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState
 	}
 
 	return lerp(shadow.x, nextShadow.x, lerpPoint);
+}
+
+float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
+{
+	return getPssmShadow(wp, cameraDistance, dotView, sampler, params, 0.0f);
 }

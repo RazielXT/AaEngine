@@ -10,7 +10,7 @@ float readShadowmap(Texture2D<float> shadowmap, SamplerState sampler, float2 sha
 //	return shadowmap.Load(int3(texCoord, 0)).r;
 }
 
-float CalcShadowTermSoftPCF(Texture2D<float> shadowmap, SamplerState sampler, float fLightDepth, float2 vShadowTexCoord, int iSqrtSamples, float ShadowMapSize, float ShadowMapSizeInv)
+float CalcShadowTermSoftPCF(Texture2D<float> shadowmap, SamplerState sampler, float fLightDepth, float2 vShadowTexCoord, int iSqrtSamples, float ShadowMapSize, float ShadowMapSizeInv, float softDepthRange)
 {
 	float fShadowTerm = 0.0f;
 
@@ -30,6 +30,8 @@ float CalcShadowTermSoftPCF(Texture2D<float> shadowmap, SamplerState sampler, fl
 			float2 vSamplePoint = vShadowTexCoord + vOffset;
 			float fDepth = readShadowmap(shadowmap, sampler, vSamplePoint);
 			float fSample = (fLightDepth < fDepth);
+			if (softDepthRange > 0.0f)
+				fSample = 1.0f - smoothstep(0.0f, softDepthRange, fLightDepth - fDepth);
 
 			// Edge tap smoothing
 			float xWeight = 1;

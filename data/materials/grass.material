@@ -38,7 +38,7 @@ material grassBlade : grassBase
 
 	culling none
 
-	shader_defines VERTEX_WAVE
+	shader_defines VERTEX_WAVE VEGETATION_SHADOW
 
 	technique Depth grassBladeDepth
 	technique Voxelize skip

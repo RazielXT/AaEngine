@@ -37,7 +37,7 @@ SamplerState LinearWrapSampler : register(s0);
 
 struct PSInput
 {
-	float4 position : SV_POSITION;
+	precise float4 position : SV_POSITION;
 	float4 worldPosition : TEXCOORD0;
 	float2 uv : TEXCOORD1;
 	nointerpolation uint normalmapId : TEXCOORD2;
@@ -55,7 +55,7 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	p.worldPos = WorldPosition;
 	p.tileResolution = 33;
 
-	GridVertexInfo info = ReadGridVertexInfo(tile, vertexID, ResourceDescriptorHeap[tile.HeightmapId], LinearWrapSampler, p);
+	GridVertexInfo info = ReadGridVertexInfo(tile, vertexID, ResourceDescriptorHeap[NonUniformResourceIndex(tile.HeightmapId)], LinearWrapSampler, p);
 
 	float heightTexture = GetTexture2D(TexIdGrass).SampleLevel(LinearWrapSampler, info.uv * 50 * 10 / 8.f, 0).w;
 	//info.position.y -= heightTexture * 0.25 - 0.2;
@@ -120,7 +120,7 @@ GBufferOutput PSMain(PSInput input)
 	float3 cameraView = CameraPosition - input.worldPosition.xyz;
 	float camDistance = length(cameraView) * 8.f;
 
-	GridTBN tbn = ReadGridTBN(ResourceDescriptorHeap[input.normalmapId], sampler, input.uv);
+	GridTBN tbn = ReadGridTBN(ResourceDescriptorHeap[NonUniformResourceIndex(input.normalmapId)], sampler, input.uv);
 
 	float2 texCoords = input.uv * 50;
 
@@ -196,7 +196,7 @@ EntityIdOutput PSMainEntityId(PSInput input)
 	EntityIdOutput output;
 	output.id = uint4(EntityId, 0, 0, 0);
 	output.position = input.worldPosition;
-	output.normal = float4(ReadGridNormal(ResourceDescriptorHeap[input.normalmapId], LinearWrapSampler, input.uv), 0);
+	output.normal = float4(ReadGridNormal(ResourceDescriptorHeap[NonUniformResourceIndex(input.normalmapId)], LinearWrapSampler, input.uv), 0);
 	return output;
 }
 

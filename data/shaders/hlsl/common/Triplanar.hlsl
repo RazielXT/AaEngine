@@ -3,13 +3,19 @@
 
 #include "hlsl/common/ResourceAccess.hlsl"
 
-float4 SampleTriplanar(uint texId, SamplerState sampler, float3 worldPos, float3 worldNormal, float scale)
+float3 GetTriplanarBlendWeights(float3 worldNormal)
 {
 	float3 blendWeights = abs(worldNormal.xyz);
 	// Tighten up the blending zone:
 	blendWeights = (blendWeights - 0.2) * 7;
 	blendWeights = max(blendWeights, 0);
 	blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z).xxx;
+	return blendWeights;
+}
+
+float4 SampleTriplanar(uint texId, SamplerState sampler, float3 worldPos, float3 worldNormal, float scale)
+{
+	float3 blendWeights = GetTriplanarBlendWeights(worldNormal);
 
 	float2 uvX = worldPos.yz * scale;
 	float2 uvY = worldPos.zx * scale;
@@ -22,13 +28,18 @@ float4 SampleTriplanar(uint texId, SamplerState sampler, float3 worldPos, float3
 	return col1 * blendWeights.x + col2 * blendWeights.y + col3 * blendWeights.z;
 }
 
+float4 SampleTriplanarGrad(uint texId, SamplerState sampler, float3 worldPos, float3 blendWeights, float scale, float3 positionDx, float3 positionDy)
+{
+	float4 col1 = GetTexture2D(texId).SampleGrad(sampler, worldPos.yz * scale, positionDx.yz * scale, positionDy.yz * scale);
+	float4 col2 = GetTexture2D(texId).SampleGrad(sampler, worldPos.zx * scale, positionDx.zx * scale, positionDy.zx * scale);
+	float4 col3 = GetTexture2D(texId).SampleGrad(sampler, worldPos.xy * scale, positionDx.xy * scale, positionDy.xy * scale);
+
+	return col1 * blendWeights.x + col2 * blendWeights.y + col3 * blendWeights.z;
+}
+
 float3 SampleTriplanarNormal(uint texId, SamplerState sampler, float3 worldPos, float3 worldNormal, float scale)
 {
-	float3 blendWeights = abs(worldNormal.xyz);
-	// Tighten up the blending zone:
-	blendWeights = (blendWeights - 0.2) * 7;
-	blendWeights = max(blendWeights, 0);
-	blendWeights /= (blendWeights.x + blendWeights.y + blendWeights.z).xxx;
+	float3 blendWeights = GetTriplanarBlendWeights(worldNormal);
 
 	float2 uvX = worldPos.zy * scale;
 	float2 uvY = worldPos.xz * scale;

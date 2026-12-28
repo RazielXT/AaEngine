@@ -87,7 +87,7 @@ public:
 
 	// Each grass chunk = 1 terrain tile / ChunksPerTerrainTile, so chunk aligns to a fraction of the heightmap
 	constexpr static UINT ChunksPerTerrainTile = 32;
-	constexpr static UINT GrassGridSize = 5;
+	constexpr static UINT GrassGridSize = 7;
 	constexpr static UINT TotalChunks = GrassGridSize * GrassGridSize;
 
 private:

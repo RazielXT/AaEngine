@@ -33,7 +33,7 @@ bool isVisible(float3 position, float radius, float scale)
 	float rnd = RandomFrom2D(position.xz) * scale;
 
 	const float MinDistanceRemoval = 15;
-	const float MaxDistanceRemoval = 75;
+	const float MaxDistanceRemoval = 100;
 
 	// pick a random cutoff distance
 	float cutoff = MinDistanceRemoval + rnd * (MaxDistanceRemoval - MinDistanceRemoval);

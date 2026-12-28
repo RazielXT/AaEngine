@@ -251,7 +251,7 @@ GBufferOutput PSMain(PSInput input)
 #endif
 
 #ifdef GRASS_INSTANCED
-	albedo = lerp(albedo, float3(0.7,0.6,0.1), 0.05);
+	albedo = lerp(albedo, MaterialColor, 0.05);
 #endif
 
 	GBufferOutput output;

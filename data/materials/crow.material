@@ -9,3 +9,11 @@ material crow : Color
 		file crow.png
 	}
 }
+
+material bird : crow
+{
+	texture Diffuse
+	{
+		file bird.png
+	}
+}

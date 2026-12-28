@@ -2,5 +2,7 @@ object Crow
 {
 	material crow
 	model meshes/AnimatedCrow.mesh
-	startAnimation walking
+	startAnimation flightSlow
+	scale 0.3
+	roll 90
 }

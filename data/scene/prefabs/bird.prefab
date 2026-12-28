@@ -1,0 +1,8 @@
+object Bird
+{
+	material bird
+	model meshes/AnimatedCrow.mesh
+	startAnimation flightSlow
+	scale 0.3
+	roll 90
+}

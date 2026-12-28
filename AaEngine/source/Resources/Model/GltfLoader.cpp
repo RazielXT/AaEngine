@@ -30,7 +30,10 @@ static std::pair<const char*, DXGI_FORMAT> ParseGltfElement(const std::string& n
 	else if (name == VertexElementSemantic::NORMAL)
 		semanticName = VertexElementSemantic::NORMAL;
 	else if (name.starts_with(VertexElementSemantic::TEXCOORD))
-		semanticName = VertexElementSemantic::TEXCOORD;
+	{
+		if (name.find('0') != std::string::npos)
+			semanticName = VertexElementSemantic::TEXCOORD;
+	}
 
 	return { semanticName, format };
 }
@@ -39,22 +42,27 @@ static SceneCollection::ResourceData ProcessGLTF(const tinygltf::Model& data, co
 {
 	SceneCollection::ResourceData loadInfo;
 	loadInfo.path = path;
+	loadInfo.name = path;
 
-	if (!data.buffers.empty())
-		loadInfo.name = data.buffers.front().uri;
+	uint32_t meshIdx = 0;
 
 	for (const auto& mesh : data.meshes)
 	{
 		uint32_t idx = 0;
 
+		std::string meshName = mesh.name;
+		if (meshName.empty())
+			meshName = std::to_string(meshIdx);
+		meshIdx++;
+
 		for (const auto& prim : mesh.primitives)
 		{
 			SceneCollection::Entity info;
-			info.name = mesh.name;
-			info.mesh.name = loadInfo.name + "/" + mesh.name;
 			info.primitiveIdx = idx++;
+			info.name = meshName;
+			info.mesh.name = loadInfo.name + "/" + meshName;
 
-			if (info.primitiveIdx > 0)
+			if (mesh.primitives.size() > 1)
 				info.mesh.name += "/" + std::to_string(info.primitiveIdx);
 
 			if (auto model = ctx.resources.models.addLoadedModel(info.mesh.name, path))

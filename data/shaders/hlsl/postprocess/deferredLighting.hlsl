@@ -15,6 +15,11 @@ cbuffer SkyParamsBuffer : register(b1)
 	SkyParams Sky;
 }
 
+cbuffer CloudShadowParamsBuffer : register(b2)
+{
+	CloudShadowParams Clouds;
+}
+
 Texture2D colorMap : register(t0);
 Texture2D normalMap : register(t1);
 Texture2D<float> depthMap : register(t2);
@@ -56,7 +61,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 	float softShadowDistance = GetMaterialShadowFadeDistance(DecodeMaterialId(normalData.w));
 	float directShadow = getPssmShadow(worldPosition, camDistance, dotLighting, ShadowSampler, Sky, softShadowDistance);
 	directShadow *= saturate(-10 * Sky.SunDirection.y);
-	directShadow *= getCloudTransmission(worldPosition, Sky, LinearSampler);
+	directShadow *= getCloudTransmission(worldPosition, Sky, Clouds, LinearSampler);
 
 	float ssao = ssaoMap.Sample(LinearSampler, input.TexCoord);
 
@@ -106,6 +111,15 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 
 #ifdef VRT_RAY_HEATMAP
 	finalColor.rgb = lerp(giLighting.rgb, finalColor.rgb, 0.01f);
+#endif
+
+#ifdef DEBUG_PSSM_SHADOW
+	finalColor.rgb = lerp(directShadow.rrr, finalColor.rgb, 0.01f);
+#endif
+
+#ifdef DEBUG_PSSM_SHADOW_INDEX
+	float3 shadowIndex = getPssmShadowIndex(worldPosition, camDistance / 8.f, dotLighting, ShadowSampler, Sky);
+	finalColor.rgb = lerp(shadowIndex * directShadow.rrr, finalColor.rgb, 0.01f);
 #endif
 
 	return finalColor;

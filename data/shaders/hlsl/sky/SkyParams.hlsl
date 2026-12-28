@@ -27,3 +27,11 @@ struct SkyParams
 	float CloudsDensity;
 	float CloudsSpeed;
 };
+
+struct CloudShadowParams
+{
+	float4x4 CloudShadowMatrix;
+	uint TexIdCloudCoverage;
+	float CloudShadowsEnabled;
+	float2 CloudShadowPadding;
+};

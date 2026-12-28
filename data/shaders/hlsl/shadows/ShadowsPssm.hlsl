@@ -1,5 +1,6 @@
 #include "ShadowsCommon.hlsl"
 #include "hlsl/common/BlueNoise.hlsl"
+#include "hlsl/common/DebugColors.hlsl"
 
 float3 getCascadeShadow(float4 wp, uint ShadowIndex, float ShadowBias, float softShadowDistance, SamplerState sampler, SkyParams params)
 {
@@ -93,4 +94,36 @@ float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState
 float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
 {
 	return getPssmShadow(wp, cameraDistance, dotView, sampler, params, 0.0f);
+}
+
+float3 getPssmShadowIndex(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
+{
+	float biasSlopeAdjust = 1;
+
+	if (dotView < 0.5)
+		biasSlopeAdjust += (0.5 - dotView) * 5;
+
+	uint ShadowIndex = 0;
+	float ShadowBias[4] = { 0.00002, 0.00003, 0.0001, 0.0003 };
+	float lerpPoint = cameraDistance / params.ShadowCascadeDistance0;
+
+	if (params.ShadowCascadeDistance0 < cameraDistance)
+	{
+		ShadowIndex = 1;
+		lerpPoint = (cameraDistance - params.ShadowCascadeDistance0) / (params.ShadowCascadeDistance1 - params.ShadowCascadeDistance0);
+	}
+	if (params.ShadowCascadeDistance1 < cameraDistance)
+	{
+		ShadowIndex = 2;
+		lerpPoint = (cameraDistance - params.ShadowCascadeDistance1) / (params.ShadowCascadeDistance2 - params.ShadowCascadeDistance1);
+	}
+	if (params.ShadowCascadeDistance2 < cameraDistance)
+	{
+		ShadowIndex = 3;
+		lerpPoint = (cameraDistance - params.ShadowCascadeDistance2) / (params.ShadowCascadeDistance3 - params.ShadowCascadeDistance1);
+	}
+
+	lerpPoint *= lerpPoint;
+
+	return GetDebugColor(ShadowIndex);
 }

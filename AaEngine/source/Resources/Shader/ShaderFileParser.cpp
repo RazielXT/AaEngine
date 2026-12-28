@@ -36,16 +36,32 @@ void ShaderFileParser::ParseShaderDefines(ShaderRef::Defines& defines, const Con
 			if (pos != std::string::npos) {
 				std::string key = token.substr(0, pos);
 				std::string value = token.substr(pos + 1);
-				defines.emplace_back(key, value);
+				defines[key] = value;
 			}
 			else {
-				defines.emplace_back(token, "1");
+				defines[token] = "1";
 			}
 		};
 
 	addDefine(param.value);
 	for (auto& p : param.params)
 		addDefine(p);
+}
+
+void ShaderFileParser::ParseShaderDefines(ShaderRef::Defines& defines, const std::set<std::string>& obj)
+{
+	for (auto& token : obj)
+	{
+		size_t pos = token.find('=');
+		if (pos != std::string::npos) {
+			std::string key = token.substr(0, pos);
+			std::string value = token.substr(pos + 1);
+			defines[key] = value;
+		}
+		else {
+			defines[token] = "1";
+		}
+	}
 }
 
 static void ParseShaderParams(ShaderRef& shader, ShaderType type, const Config::Object& obj, const ParsedObjects& previous)

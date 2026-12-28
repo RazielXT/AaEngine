@@ -31,30 +31,6 @@ void ShaderLibrary::addShaderReferences(const shaderRefMaps& maps)
 			else
 				Logger::logWarning("Duplicate shader ref " + name);
 		}
-
-		for (const auto& [name, info] : maps.shaderCustomizations[type])
-		{
-			if (auto& original = loadedShaders[type][info.sourceName])
-			{
-				auto& customizedShader = loadedShaders[type][name];
-
-				if (!customizedShader)
-				{
-					customizedShader = std::make_unique<LoadedShader>();
-					customizedShader->ref = original->ref;
-				}
-
-				if (!info.customization.entry.empty())
-					customizedShader->ref.entry = info.customization.entry;
-
-				for (auto& d : info.customization.defines)
-				{
-					customizedShader->ref.defines.push_back(d);
-				}
-			}
-			else
-				Logger::logWarning("Invalid customization shader ref " + info.sourceName);
-		}
 	}
 }
 

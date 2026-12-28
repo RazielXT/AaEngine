@@ -5,6 +5,7 @@
 #include <vector>
 #include "Utils/ConfigParser.h"
 #include "Resources/Shader/ShaderType.h"
+#include <set>
 
 struct ConstantDefault
 {
@@ -18,26 +19,20 @@ struct ShaderRef
 	std::string entry;
 	std::string profile;
 
-	using Defines = std::vector<std::pair<std::string, std::string>>;
+	using Defines = std::map<std::string, std::string>;
 	Defines defines;
 };
 
 struct shaderRefMaps
 {
 	ShaderTypesArray<std::map<std::string, ShaderRef>> shaderRefs;
-
-	struct ShaderCustomization
-	{
-		std::string sourceName;
-		ShaderRef customization;
-	};
-	ShaderTypesArray<std::map<std::string, ShaderCustomization>> shaderCustomizations;
 };
 
 namespace ShaderFileParser
 {
 	void ParseShaderParams(ShaderRef& ref, const Config::Object& obj);
 	void ParseShaderDefines(ShaderRef::Defines&, const Config::Object& obj);
+	void ParseShaderDefines(ShaderRef::Defines&, const std::set<std::string>& obj);
 
 	shaderRefMaps parseAllShaderFiles(std::string directory, bool subFolders = false);
 };

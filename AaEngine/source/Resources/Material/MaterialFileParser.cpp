@@ -9,7 +9,15 @@ static bool parseToggleValue(const std::string& value)
 	return value == "on" || value == "1" || value.empty();
 }
 
-using ParsedObjects = std::map<std::string, const Config::Object*>;
+struct ParsedShaderInfo
+{
+	ShaderTypesArray<std::string> shaderSource;
+	ShaderTypesArray<const Config::Object*> shaderRef;
+	ShaderTypesArray<std::string> shaderEntryOverride;
+	std::set<std::string> defines;
+};
+
+using ParsedObjects = std::vector<std::pair<std::string, const Config::Object*>>;
 
 static void UpdateShaderUsageInfo(MaterialRef& mat, ShaderRef& ref, ShaderType shaderType)
 {
@@ -23,8 +31,11 @@ static void UpdateShaderUsageInfo(MaterialRef& mat, ShaderRef& ref, ShaderType s
 	}
 }
 
-static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const Config::Object& obj, const ParsedObjects& previous)
+static void ParseMaterialObject(MaterialRef& mat, ParsedShaderInfo& shaderInfo, const Config::Object& obj, const ParsedObjects& previous, const std::string nameOverride = {})
 {
+	if (!obj.params.empty() && obj.params.front() == "template")
+		return;
+
 	if (obj.params.size() > 1 && obj.params[0] == ":")
 	{
 		for (size_t i = 1; i < obj.params.size(); i++)
@@ -35,7 +46,7 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 				for (auto& [name, parent] : previous)
 				{
 					if (name == parentName)
-						ParseMaterialObject(mat, shaders, *parent, previous);
+						ParseMaterialObject(mat, shaderInfo, *parent, previous);
 				}
 			}
 		}
@@ -46,6 +57,9 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 		mat.abstract = obj.params.front() == "abstract";
 
 	mat.name = obj.value;
+
+	if (!nameOverride.empty())
+		mat.name = nameOverride;
 
 	if (mat.base.empty())
 		mat.base = mat.name;
@@ -60,20 +74,9 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 
 			if (shaderType != ShaderType::None)
 			{
-				auto& target = mat.pipeline.shaders[shaderType];
-
-				if (!member.value.empty())
-					target = member.value == "skip" ? "" : member.value;
-				else
-				{
-					if (member.value.empty() && !member.children.empty())
-					{
-						auto generatedName = target = ShaderTypeString::ShortName(shaderType) + "_" + mat.name;
-						auto& ref = shaders.shaderRefs[shaderType][generatedName];
-						ShaderFileParser::ParseShaderParams(ref, member);
-						UpdateShaderUsageInfo(mat, ref, shaderType);
-					}
-				}
+				shaderInfo.shaderRef[shaderType] = &member;
+				shaderInfo.shaderEntryOverride[shaderType].clear();
+				shaderInfo.shaderSource[shaderType] = mat.name;
 			}
 		}
 		else if (member.type.ends_with("_shader_entry"))
@@ -82,47 +85,19 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 
 			if (shaderType != ShaderType::None)
 			{
-				auto& sourceShader = mat.pipeline.shaders[shaderType];
-
-				if (!sourceShader.empty())
-				{
-					auto customizedName = ShaderTypeString::ShortName(shaderType) + "_" + mat.name;
-
-					auto& customization = shaders.shaderCustomizations[shaderType][customizedName];
-					customization.customization.entry = member.value;
-
-					if (customization.sourceName.empty())
-					{
-						customization.sourceName = sourceShader;
-					}
-
-					sourceShader = customizedName;
-				}
+				shaderInfo.shaderEntryOverride[shaderType] = member.value;
+				shaderInfo.shaderSource[shaderType] = mat.name;
 			}
 		}
 		else if (member.type == "shader_defines")
 		{
-			auto addCustomizationDefines = [&](std::string& sourceShader, ShaderType shaderType)
-				{
-					if (!sourceShader.empty())
-					{
-						auto customizedName = ShaderTypeString::ShortName(shaderType) + "_" + mat.name;
+			shaderInfo.defines.insert(member.value);
+			for (auto& p : member.params)
+				shaderInfo.defines.insert(p);
 
-						auto& customization = shaders.shaderCustomizations[shaderType][customizedName];
-						ShaderFileParser::ParseShaderDefines(customization.customization.defines, member);
-
-						if (customization.sourceName.empty())
-						{
-							customization.sourceName = sourceShader;
-						}
-
-						sourceShader = customizedName;
-						UpdateShaderUsageInfo(mat, customization.customization, shaderType);
-					}
-				};
-
-			for (auto type : ShaderTypes())
-				addCustomizationDefines(mat.pipeline.shaders[type], type);
+			for (auto& s : shaderInfo.shaderSource.data)
+				if (!s.empty())
+					s = mat.name;
 		}
 		else if (member.type == "depth")
 		{
@@ -319,57 +294,131 @@ static void ParseMaterialObject(MaterialRef& mat, shaderRefMaps& shaders, const 
 			{
 				std::string value = (member.params.front() == "skip") ? "" : member.params.front();
 
-				if (member.params.back() == "override")
-				{
-					mat.techniqueOverrides.push_back({ technique, value });
+				mat.techniqueMaterial[int(technique)] = value;
 
-					if (technique == MaterialTechnique::Depth)
-						mat.techniqueOverrides.push_back({ MaterialTechnique::DepthShadowmap, value });
-				}
-				else
-				{
-					mat.techniqueMaterial[int(technique)] = value;
-
-					if (technique == MaterialTechnique::Depth)
-						mat.techniqueMaterial[int(MaterialTechnique::DepthShadowmap)] = value;
-				}
+				if (technique == MaterialTechnique::Depth)
+					mat.techniqueMaterial[int(MaterialTechnique::DepthShadowmap)] = value;
 			}
 		}
 	}
 }
 
-void PostProcessMaterial(MaterialRef& ref, shaderRefMaps& shaders, const ParsedObjects& parsed, std::vector<MaterialRef>& mats)
+using TemplateValues = std::map<std::string, std::string>;
+using TemplatedObjects = std::vector<std::unique_ptr<Config::Object>>;
+
+static void ParseMaterialSetObject(std::vector<MaterialRef>& mats, std::map<std::string, ParsedShaderInfo>& materialShaderRefs, const Config::Object& obj, ParsedObjects& knownObjects, TemplatedObjects& templatedObjects)
 {
-	for (auto& to : ref.techniqueOverrides)
+	if (obj.params.size() < 2 || obj.params[0] != ":" || obj.params[1].empty())
 	{
-		if (ref.techniqueMaterial[int(to.technique)])
-			continue;
+		return;
+	}
 
-		auto& overrideObj = *parsed.find(to.overrideMaterial)->second;
+	TemplateValues remapValues;
+	for (auto& member : obj.children)
+	{
+		if (member.type == "set" && member.params.size() == 1)
+			remapValues[member.value] = member.params.front();
+	}
 
-		MaterialRef techniqueRef = ref;
-		ParseMaterialObject(techniqueRef, shaders, overrideObj, parsed);
+	auto remapParam = [&remapValues](std::string& param)
+		{
+			if (auto it = remapValues.find(param); it != remapValues.end())
+				param = it->second;
+		};
 
-		std::string name = ref.name + "_" + overrideObj.value;
-		ref.techniqueMaterial[int(to.technique)] = name;
-		techniqueRef.name = name;
-		techniqueRef.abstract = ref.abstract;
+	auto remapObject = [&](auto&& self, Config::Object& obj) -> void
+		{
+			remapParam(obj.value);
+			for (auto& p : obj.params)
+				remapParam(p);
 
-		// all materials that use this override would share same base if possible
-		techniqueRef.base = ref.base + "_" + overrideObj.value;
+			for (auto& o : obj.children)
+			{
+				self(self, o);
+			}
+		};
 
-		mats.push_back(techniqueRef);
+	std::set<std::string> todo = { obj.params[1] };
+	std::map<std::string, std::string> done;
+
+	for (size_t i = 0; i < knownObjects.size(); i++)
+	{
+		auto& [name, o] = knownObjects[i];
+
+		if (todo.contains(name))
+		{
+			templatedObjects.push_back(std::make_unique<Config::Object>(*o));
+			Config::Object& finalParent = *templatedObjects.back();
+
+			remapObject(remapObject, finalParent);
+
+			if (!finalParent.params.empty() && done.contains(finalParent.params[1]))
+				finalParent.params[1] = done[finalParent.params[1]];
+
+			MaterialRef mat;
+			mat.name = obj.value + "_" + name;
+			auto& shaderInfo = materialShaderRefs[mat.name];
+
+			ParseMaterialObject(mat, shaderInfo, finalParent, knownObjects, mat.name);
+
+			for (auto& t : mat.techniqueMaterial)
+			{
+				if (t && !t->empty() && !done.contains(*t))
+				{
+					todo.insert(*t);
+					t = obj.value + "_" + *t;
+				}
+			}
+
+			mats.push_back(mat);
+
+			todo.erase(name);
+			done[name] = mat.name;
+			knownObjects.emplace_back(mat.name, &finalParent);
+		}
+	}
+}
+
+void generateMaterialShaders(std::vector<MaterialRef>& mats, shaderRefMaps& shaders, std::map<std::string, ParsedShaderInfo>& materialShaderRefs)
+{
+	for (auto& mat : mats)
+	{
+		auto& shaderInfo = materialShaderRefs[mat.name];
+
+		for (auto shader : shaderInfo.shaderRef.data)
+		{
+			if (shader && shader->value != "skip")
+			{
+				auto shaderType = ShaderTypeString::Parse(shader->type);
+				const auto& source = shaderInfo.shaderSource[shaderType];
+				auto generatedName = ShaderTypeString::ShortName(shaderType) + "_" + source;
+				mat.pipeline.shaders[shaderType] = generatedName;
+				auto& ref = shaders.shaderRefs[shaderType][generatedName];
+
+				if (source == mat.name)
+					ShaderFileParser::ParseShaderParams(ref, *shader);
+
+				if (auto& entry = shaderInfo.shaderEntryOverride[shaderType]; !entry.empty())
+					ref.entry = entry;
+
+				ShaderFileParser::ParseShaderDefines(ref.defines, shaderInfo.defines);
+				UpdateShaderUsageInfo(mat, ref, shaderType);
+			}
+		}
 	}
 }
 
 void parseMaterialFile(std::vector<MaterialRef>& mats, shaderRefMaps& shaders, std::filesystem::path file)
 {
 	std::map<std::string, Config::Data> imports;
+	std::map<std::string, ParsedShaderInfo> materialShaderRefs;
 
 	auto matsStartCount = mats.size();
 	auto objects = Config::Parse(file.generic_string());
 
 	ParsedObjects parsed;
+	TemplatedObjects templatedObjects;
+
 	for (auto& obj : objects)
 	{
 		if (obj.type == "import")
@@ -378,25 +427,29 @@ void parseMaterialFile(std::vector<MaterialRef>& mats, shaderRefMaps& shaders, s
 			imports[importFile] = Config::Parse(importFile);
 
 			for (auto& obj : imports[importFile])
-				parsed[obj.value] = &obj;
+				parsed.emplace_back(obj.value, &obj);
 		}
 
 		if (obj.type == "material")
 		{
 			MaterialRef mat;
+			auto& shaderInfo = materialShaderRefs[obj.value];
 
-			ParseMaterialObject(mat, shaders, obj, parsed);
+			ParseMaterialObject(mat, shaderInfo, obj, parsed);
 
-			mats.push_back(mat);
-			parsed[obj.value] = &obj;
+			if (!mat.name.empty())
+				mats.push_back(mat);
+
+			parsed.emplace_back(obj.value, &obj);
+		}
+
+		if (obj.type == "material_set")
+		{
+			ParseMaterialSetObject(mats, materialShaderRefs, obj, parsed, templatedObjects);
 		}
 	}
 
-	size_t baseMatsSize = mats.size();
-	for (size_t i = matsStartCount; i < baseMatsSize; i++)
-	{
-		PostProcessMaterial(mats[i], shaders, parsed, mats);
-	}
+	generateMaterialShaders(mats, shaders, materialShaderRefs);
 }
 
 void MaterialFileParser::parseAllMaterialFiles(std::vector<MaterialRef>& mats, shaderRefMaps& shaders, std::string directory, bool subFolders)

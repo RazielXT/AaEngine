@@ -66,9 +66,9 @@ enum class MaterialTechnique
 
 struct MaterialRef
 {
+	std::string name;
 	std::string base;
 	bool abstract = false;
-	std::string name;
 
 	MaterialPipelineInfo pipeline;
 	MaterialResourcesInfo resources;

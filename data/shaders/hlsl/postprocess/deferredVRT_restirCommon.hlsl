@@ -118,7 +118,7 @@ float3 DeferredVrtSkyRadiance(float3 dir, SkyParams sky, SamplerState linearSamp
 
 	float t = saturate(dir.y * 0.75 + 0.25);
 	float3 ambientColor = getSkyColor(sky.SunDirection, sky, linearSampler) * 0.5f + float3(0.1, 0.15, 0.2) * saturate(sky.SunDirection.y);
-	return lerp(ambientColor, skyColor, 1 - t * 0.6f);
+	return lerp(ambientColor, skyColor, 1 - t * 0.9f);
 }
 
 float3 DeferredVrtSampleDirection(DeferredVrtReservoir r, float3 origin)

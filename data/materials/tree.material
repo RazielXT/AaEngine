@@ -34,7 +34,7 @@ material TreeTrunk : Color
 
 material TreeBranch : Color
 {
-	shader_defines ALPHA_TEST
+	shader_defines ALPHA_TEST VEGETATION_TREE_SHADOW
 
 	texture Diffuse
 	{
@@ -52,6 +52,9 @@ material pine-leaf : TreeBranch
 
 material bark05_0Mat : TreeTrunk
 material leaf2_1Mat : TreeBranch
+
+material bark : TreeTrunk
+material leaf : TreeBranch
 
 material TreeBranchDepth
 {

@@ -1,78 +1,149 @@
 #include "vegetationCommon.hlsl"
 
-float4 FrustumPlanes[6];
-float ChunkSize;
+cbuffer CullParams : register(b0)
+{
+	float4 FrustumPlanes[6];
+	float3 CameraPosition;
+	float ChunkSize;
+	float BoundsPadding;
+	float MaxDistance;
+	uint TypeCount;
+	uint ViewMode;
+};
 
-StructuredBuffer<SubgroupMeta> subgroupMetaBuffer : register(t0);
-RWByteAddressBuffer drawCommandsBuffer : register(u0);
-RWStructuredBuffer<uint> redirectBuffer : register(u1);
+StructuredBuffer<VegetationInfo> infoBuffer : register(t0);
+StructuredBuffer<SubgroupMeta> subgroupMetaBuffer : register(t1);
+StructuredBuffer<VegetationType> typeBuffer : register(t2);
+RWStructuredBuffer<VegetationBucketRange> ranges : register(u0);
+#ifdef SCATTER_PASS
+RWStructuredBuffer<VisibleVegetation> visibleBuffer : register(u1);
+#endif
 
 groupshared bool g_visible;
-groupshared uint g_baseOffset;
 
-bool isSubgroupVisible(float3 center, float3 extents)
+bool VisibleBounds(float3 center, float3 extents)
 {
 	[unroll]
-	for (uint i = 0; i < 5; i++) // skip far plane
-	{
-		float r = dot(abs(FrustumPlanes[i].xyz), extents);
-		float d = dot(FrustumPlanes[i].xyz, center) + FrustumPlanes[i].w;
-		if (d < -r)
+	for (uint i = 0; i < 6; ++i)
+		if (dot(FrustumPlanes[i].xyz, center) + FrustumPlanes[i].w
+			< -dot(abs(FrustumPlanes[i].xyz), extents))
 			return false;
-	}
 	return true;
+}
+
+void Classify(VegetationInfo info, out uint mesh, out uint impostor, out float coverage, out float transition)
+{
+	mesh = impostor = InvalidVegetationBucket;
+	coverage = transition = 0;
+	if (info.typeId >= TypeCount)
+		return;
+	VegetationType type = typeBuffer[info.typeId];
+	if (ViewMode == 1)
+	{
+		mesh = type.voxelizationBucket;
+		coverage = 1;
+		return;
+	}
+	float distSq = dot(info.position - CameraPosition, info.position - CameraPosition);
+	if (distSq >= type.fadeEnd * type.fadeEnd)
+		return;
+
+	float2 yaw;
+	sincos(info.rotation, yaw.x, yaw.y);
+	float3 center = info.position + VegetationRotate(type.boundsCenter * info.scale, yaw);
+	if (!VisibleBounds(center, (type.boundsRadius * info.scale).xxx))
+		return;
+
+	float dist = sqrt(distSq);
+	coverage = 1 - saturate((dist - type.fadeStart) / (type.fadeEnd - type.fadeStart));
+	if (type.meshLodCount == 0 || (ViewMode == 2 && type.impostorBucket != InvalidVegetationBucket))
+	{
+		impostor = type.impostorBucket;
+		transition = 1;
+		return;
+	}
+
+	uint lod = 0;
+	for (uint i = 1; i < type.meshLodCount; ++i)
+		if (distSq >= type.meshDistances[i] * type.meshDistances[i])
+			lod = i;
+	mesh = type.meshBucketBase + lod;
+
+	if (type.impostorBucket != InvalidVegetationBucket && dist >= type.transitionStart)
+	{
+		transition = saturate((dist - type.transitionStart) / (type.transitionEnd - type.transitionStart));
+		if (transition > 0)
+			impostor = type.impostorBucket;
+		if (transition >= 1)
+			mesh = InvalidVegetationBucket;
+	}
+}
+
+// All lanes participate; a mixed-species wave reserves once for each bucket it contains.
+void Emit(uint bucket, uint instanceIndex, uint fade)
+{
+	bool pending = bucket != InvalidVegetationBucket;
+	while (WaveActiveAnyTrue(pending))
+	{
+		uint key = WaveActiveMin(pending ? bucket : InvalidVegetationBucket);
+		bool matching = pending && bucket == key;
+		uint count = WaveActiveCountBits(matching);
+		uint base = 0;
+		if (WaveIsFirstLane())
+		{
+#ifdef SCATTER_PASS
+			InterlockedAdd(ranges[key].cursor, count, base);
+#else
+			InterlockedAdd(ranges[key].count, count, base);
+#endif
+		}
+		base = WaveReadLaneFirst(base);
+		uint offset = WavePrefixCountBits(matching);
+#ifdef SCATTER_PASS
+		if (matching)
+		{
+			VisibleVegetation record;
+			record.instanceIndex = instanceIndex;
+			record.fade = fade;
+			visibleBuffer[ranges[key].offset + base + offset] = record;
+		}
+#endif
+		pending = pending && !matching;
+	}
 }
 
 [numthreads(64, 1, 1)]
 void main(uint3 groupID : SV_GroupID, uint groupIndex : SV_GroupIndex)
 {
-	uint subgroupIdx = groupID.x;
-
-	SubgroupMeta meta = subgroupMetaBuffer[subgroupIdx];
-	uint count = min((uint)max(meta.counter, 0), MaxItemsPerSubgroup);
-
-	// First thread checks visibility and reserves draw instances
+	uint subgroup = groupID.x;
+	SubgroupMeta meta = subgroupMetaBuffer[subgroup];
+	uint count = min(uint(max(meta.counter, 0)), MaxItemsPerSubgroup);
 	if (groupIndex == 0)
 	{
 		g_visible = false;
-
-		if (count > 0)
+		if (count != 0)
 		{
-			float subgroupSize = ChunkSize / SubgroupsPerDim;
-
-			float minX = meta.worldMinX;
-			float maxX = minX + subgroupSize;
-			float minZ = meta.worldMinZ;
-			float maxZ = minZ + subgroupSize;
-
-			float minY = float(meta.minY) / 100.0;
-			float maxY = float(meta.maxY) / 100.0;
-
-			float3 center = float3((minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5);
-			float3 extents = float3((maxX - minX) * 0.5, (maxY - minY) * 0.5 + 50.0, (maxZ - minZ) * 0.5);
-
-			if (isSubgroupVisible(center, extents))
-			{
-				g_visible = true;
-				drawCommandsBuffer.InterlockedAdd(4, count, g_baseOffset);
-			}
+			float size = ChunkSize / SubgroupsPerDim;
+			float3 center = float3(meta.worldMinX + size * 0.5,
+				float(meta.minY + meta.maxY) * 0.005, meta.worldMinZ + size * 0.5);
+			float3 extents = float3(size * 0.5, float(meta.maxY - meta.minY) * 0.005, size * 0.5) + BoundsPadding + 0.01;
+			float3 nearest = max(abs(center - CameraPosition) - extents, 0);
+			g_visible = ViewMode == 1 || (dot(nearest, nearest) < MaxDistance * MaxDistance && VisibleBounds(center, extents));
 		}
 	}
-
 	GroupMemoryBarrierWithGroupSync();
-
 	if (!g_visible)
 		return;
 
-	// Fill redirect buffer: 64 threads spread across items
-	uint baseOffset = g_baseOffset;
-	uint infoBase = subgroupIdx * MaxItemsPerSubgroup;
-
-	for (uint i = groupIndex; i < count; i += 64)
+	for (uint block = 0; block < count; block += 64)
 	{
-		if (!WaveActiveAnyTrue(i < count))
-			break;
-
-		redirectBuffer[baseOffset + i] = infoBase + i;
+		uint i = block + groupIndex;
+		uint mesh = InvalidVegetationBucket, impostor = InvalidVegetationBucket;
+		float coverage = 0, transition = 0;
+		uint index = subgroup * MaxItemsPerSubgroup + i;
+		if (i < count)
+			Classify(infoBuffer[index], mesh, impostor, coverage, transition);
+		Emit(mesh, index, PackVegetationFade(coverage, transition, false));
+		Emit(impostor, index, PackVegetationFade(coverage, transition, true));
 	}
 }

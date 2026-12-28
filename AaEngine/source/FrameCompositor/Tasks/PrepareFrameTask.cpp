@@ -38,8 +38,6 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 			if (cascade.update)
 				grass->updateCulling(cmd.commandList, cascade.camera, *ctx.camera, *terrain, viewIndex++);
 		}
-		if (vegetation)
-			vegetation->updateCulling(cmd.commandList, *ctx.camera, *terrain);
 		return;
 	}
 
@@ -65,7 +63,14 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 		if (instancing)
 			instancing->updateHeightmap(cmd.commandList, ctx.camera->getPosition(), *terrain);
 		if (vegetation)
+		{
 			vegetation->update(cmd.commandList, ctx.camera->getPosition(), *terrain);
+			vegetation->updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, *terrain);
+			for (UINT i = 0; i < _countof(shadowMaps.cascades); ++i)
+				if (shadowMaps.cascades[i].update)
+					vegetation->updateCulling(cmd.commandList, shadowMaps.cascades[i].camera, *ctx.camera, *terrain, i + 1);
+			vegetation->updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, *terrain, Vegetation::VoxelizationView);
+		}
 		if (grass)
 			grass->update(cmd.commandList, *ctx.camera, *terrain);
 	}

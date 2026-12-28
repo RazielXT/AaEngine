@@ -27,6 +27,14 @@ material OctahedralBillboard
 	{
 		file trees/pine/impostor/depth.png
 	}
+	default_params
+	{
+		float ImpostorSize 1
+		float ImpostorGridSize 8
+		float ImpostorDepthScale 0.08
+		uint ImpostorParallelView 0
+		float3 MaterialColor 1 1 1
+	}
 
 	technique Depth OctahedralBillboardDepth
 	technique Voxelize skip
@@ -37,6 +45,8 @@ material PineBillboard : OctahedralBillboard
 
 material OakBillboard : OctahedralBillboard
 {
+	technique Depth OakBillboardDepth
+	technique EntityId OakBillboardEntityId
 	texture Diffuse
 	{
 		file trees/oak/impostor/albedo.png
@@ -49,9 +59,16 @@ material OakBillboard : OctahedralBillboard
 	{
 		file trees/oak/impostor/depth.png
 	}
+
+	default_params
+	{
+		float3 MaterialColor 0.45 0.45 0.45
+	}
 }
 material EucalyptusBillboard : OctahedralBillboard
 {
+	technique Depth EucalyptusBillboardDepth
+	technique EntityId EucalyptusBillboardEntityId
 	texture Diffuse
 	{
 		file trees/eucalyptus/impostor/albedo.png
@@ -87,5 +104,47 @@ material OctahedralBillboardEntityId : OctahedralBillboard
 		profile ps_6_6
 	}
 
+	shader_defines ENTITY_ID
+}
+
+material OakBillboardDepth : OakBillboard
+{
+	pixel_shader
+	{
+		file octahedralBillboard.hlsl
+		entry PSMainDepth
+		profile ps_6_6
+	}
+}
+
+material OakBillboardEntityId : OakBillboard
+{
+	pixel_shader
+	{
+		file octahedralBillboard.hlsl
+		entry PSMainEntityId
+		profile ps_6_6
+	}
+	shader_defines ENTITY_ID
+}
+
+material EucalyptusBillboardDepth : EucalyptusBillboard
+{
+	pixel_shader
+	{
+		file octahedralBillboard.hlsl
+		entry PSMainDepth
+		profile ps_6_6
+	}
+}
+
+material EucalyptusBillboardEntityId : EucalyptusBillboard
+{
+	pixel_shader
+	{
+		file octahedralBillboard.hlsl
+		entry PSMainEntityId
+		profile ps_6_6
+	}
 	shader_defines ENTITY_ID
 }

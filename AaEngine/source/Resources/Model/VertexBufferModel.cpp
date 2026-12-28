@@ -199,6 +199,7 @@ void VertexBufferModel::CreateVertexBuffer(ID3D12Device* device, ResourceUploadB
 					positions[i] = { 0, positionsPtr[0], 0 };
 				}
 			}
+			calculateBounds();
 		}
 	}
 	else

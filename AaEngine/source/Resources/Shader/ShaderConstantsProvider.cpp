@@ -98,6 +98,11 @@ D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getGeometryBuffer() const
 
 D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getGeometryRedirectBuffer() const
 {
+	if (viewId && entity->geometry.viewVariants)
+	{
+		if (auto v = entity->geometry.viewVariants->at(viewId))
+			return v->geometryRedirectBuffer;
+	}
 	return entity->geometry.geometryRedirectBuffer;
 }
 

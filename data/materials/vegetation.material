@@ -1,0 +1,124 @@
+import voxelizing.material
+
+material VegetationVoxelProxy : Voxelize
+{
+	shader_defines VEGETATION SOLID_COLOR
+	default_params
+	{
+		float MaterialColor 0.2 0.6 0.3
+		float Emission 0
+	}
+	technique Voxelize VegetationVoxelProxy
+	technique Depth VegetationVoxelProxyShadow
+	technique EntityId skip
+}
+
+material VegetationVoxelProxyShadow
+{
+	vertex_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry VSMain
+		profile vs_6_6
+	}
+	culling none
+}
+
+material VegetationTreeTrunk
+{
+	vertex_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry VSMain
+		profile vs_6_6
+	}
+	pixel_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+	texture Diffuse
+	{
+		file $TrunkTexture
+	}
+	default_params
+	{
+		color MaterialColor 1 1 1
+	}
+	technique Depth VegetationTreeTrunkDepth
+	technique EntityId VegetationTreeTrunkEntityId
+	technique Voxelize skip
+}
+
+material VegetationTreeLeaves : VegetationTreeTrunk
+{
+	shader_defines ALPHA_TEST VEGETATION_TREE_LEAF VERTEX_WAVE
+	culling none
+	texture Diffuse
+	{
+		file $LeavesTexture
+	}
+	technique Depth VegetationTreeLeavesDepth
+	technique EntityId VegetationTreeLeavesEntityId
+}
+
+material VegetationTreeTrunkDepth : VegetationTreeTrunk
+{
+	pixel_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry PSMainDepth
+		profile ps_6_6
+	}
+}
+
+material VegetationTreeLeavesDepth : VegetationTreeLeaves
+{
+	pixel_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry PSMainDepth
+		profile ps_6_6
+	}
+}
+
+material VegetationTreeTrunkEntityId : VegetationTreeTrunk
+{
+	pixel_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry PSMainEntityId
+		profile ps_6_6
+	}
+	shader_defines ENTITY_ID
+}
+
+material VegetationTreeLeavesEntityId : VegetationTreeLeaves
+{
+	pixel_shader
+	{
+		file terrain/vegetation/vegetationMesh.hlsl
+		entry PSMainEntityId
+		profile ps_6_6
+	}
+	shader_defines ENTITY_ID
+}
+
+material_set Oak : VegetationTreeTrunk
+{
+	set $TrunkTexture hungarian-oak-bark.dds
+}
+material_set Oak : VegetationTreeLeaves
+{
+	set $LeavesTexture hungarian-oak-leaf.dds
+}
+
+material_set Pine : VegetationTreeTrunk
+{
+	set $TrunkTexture hungarian-oak-bark.dds
+}
+material_set Pine : VegetationTreeLeaves
+{
+	set $LeavesTexture pine-leaf.dds
+}

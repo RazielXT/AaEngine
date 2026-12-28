@@ -2,6 +2,10 @@
 #include "hlsl/sky/SkyParams.hlsl"
 #include "hlsl/common/ResourceAccess.hlsl"
 
+#ifdef VEGETATION
+#include "hlsl/terrain/vegetation/vegetationRendering.hlsl"
+#endif
+
 #ifdef GRID
 #define GRID_NO_MORPHING
 #include "hlsl/grid/heightmapGridReconstruction.hlsl"
@@ -90,7 +94,7 @@ struct VS_Input
 	float4 p : POSITION;
 	float3 normal : NORMAL;
 	float2 uv : TEXCOORD0;
-#ifdef INSTANCED
+#if defined(INSTANCED) || defined(VEGETATION)
 	uint instanceID : SV_InstanceID;
 #endif
 };
@@ -98,7 +102,14 @@ struct VS_Input
 GS_Input VSMain(VS_Input vin)
 {
 	GS_Input o;
-#ifdef INSTANCED
+#ifdef VEGETATION
+	VisibleVegetation visible = GetVisibleVegetation(vin.instanceID);
+	VegetationInfo info = GeometryBuffer[visible.instanceIndex];
+	float2 yaw;
+	sincos(info.rotation, yaw.x, yaw.y);
+	o.wp = VegetationMeshPosition(vin.p.xyz, info, yaw);
+	o.normal = VegetationMeshNormal(vin.normal, yaw);
+#elif defined(INSTANCED)
 	float4x4 world = InstancingBuffer[vin.instanceID];
 	o.wp = mul(vin.p, world).xyz;
 	o.normal = mul(vin.normal, (float3x3)world);
@@ -110,6 +121,7 @@ GS_Input VSMain(VS_Input vin)
 
 	return o;
 }
+
 #endif
 
 [maxvertexcount(3)]
@@ -192,7 +204,11 @@ float4 PSMain(PS_Input pin) : SV_TARGET
 	float3x3 worldMatrix = (float3x3)WorldMatrix;
 	float3 worldNormal = normalize(pin.normal);
 
+#ifdef SOLID_COLOR
+	float3 diffuse = MaterialColor;
+#else
 	float3 diffuse = MaterialColor + 0.1 * MaterialColor * GetTexture2D(TexIdDiffuse).Sample(sampler, pin.uv).rgb;
+#endif
 #endif
 
 	float shadow = getShadow(pin.wp);
@@ -201,6 +217,11 @@ float4 PSMain(PS_Input pin) : SV_TARGET
 
 	float3 voxelWorldPos = (pin.wp.xyz - VoxelInfo.Voxels[VoxelIdx].Offset);
 	float3 posUV = voxelWorldPos * VoxelInfo.Voxels[VoxelIdx].Density;
+#ifdef VEGETATION
+	if (any(posUV < 0) || any(posUV >= 128))
+		discard;
+	shadow = saturate(shadow);
+#endif
 
 /*
 	const float StepSize = 32.f;

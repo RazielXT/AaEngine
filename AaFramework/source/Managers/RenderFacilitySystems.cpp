@@ -141,7 +141,7 @@ void VegetationSystem::activate(ECS::Entity owner, ECS::VegetationComponent& com
 	entity = owner;
 	apply(component);
 	renderServices.provide(vegetation);
-	if (auto* proxy = vegetation.getRenderEntity())
+	for (auto* proxy : vegetation.getRenderEntities())
 	{
 		proxy->clearFlag(RenderObjectFlag::Disabled);
 		renderManager.bindRenderObject(entity, *proxy, "Vegetation Grid", ECS::RenderBindingOwnership::External, false);
@@ -151,7 +151,7 @@ void VegetationSystem::activate(ECS::Entity owner, ECS::VegetationComponent& com
 void VegetationSystem::deactivate()
 {
 	vegetation.enableUpdating(false);
-	if (auto* proxy = vegetation.getRenderEntity())
+	for (auto* proxy : vegetation.getRenderEntities())
 	{
 		renderManager.unbindRenderObject(proxy->getGlobalId());
 		proxy->setFlag(RenderObjectFlag::Disabled);

@@ -2,7 +2,7 @@
 #include "hlsl/common/ResourceAccess.hlsl"
 #include "hlsl/common/MotionVectors.hlsl"
 #include "hlsl/common/ShaderOutputs.hlsl"
-#include "hlsl/terrain/vegetation/vegetationCommon.hlsl"
+#include "hlsl/terrain/vegetation/vegetationRendering.hlsl"
 #include "hlsl/common/DebugColors.hlsl"
 
 float4x4 ViewProjectionMatrix;
@@ -13,9 +13,13 @@ float3 ViewCameraPosition;
 uint TexIdDiffuse;
 uint TexIdNormal;
 uint TexIdDepth; // Depth atlas SRV index
+float3 MaterialColor;
 
-static const float IMPOSTOR_GRID_SIZE   = 8.0f;
-static const float IMPOSTOR_DEPTH_SCALE  = 0.08f;
+float3 ImpostorCenter;
+float ImpostorSize;
+float ImpostorGridSize;
+float ImpostorDepthScale;
+uint ImpostorParallelView;
 static const float AlphaThreshold        = 0.35f;
 
 #ifdef ENTITY_ID
@@ -32,19 +36,18 @@ cbuffer SkyParamsBuffer : register(b1)
 	SkyParams Sky;
 }
 
-StructuredBuffer<VegetationInfo> GeometryBuffer : register(t0);
-StructuredBuffer<uint> RedirectBuffer : register(t1);
-
 struct PSInput
 {
 	float4 position      : SV_POSITION;
 	float2 uv            : TEXCOORD0;
-	float  random        : TEXCOORD1;
+	nointerpolation float random : TEXCOORD1;
 	float4 worldPosition : TEXCOORD2;
 	float3 treeCenterWS  : TEXCOORD3;
 	float3 viewDirWS     : TEXCOORD4;
 	float  size          : TEXCOORD5;
 	nointerpolation float2 yawSinCos : TEXCOORD6;
+	nointerpolation uint seed : TEXCOORD8;
+	nointerpolation uint fade : TEXCOORD9;
 #ifdef CHUNK_DEBUG_COLOR
 	uint chunkId : TEXCOORD7;
 #endif
@@ -127,25 +130,25 @@ struct ImpostorSample
 
 float2 FrameAtlasUV(float2 cell, float2 uv)
 {
-	return (cell + clamp(uv, 0.01f, 0.99f)) / IMPOSTOR_GRID_SIZE;
+	return (cell + clamp(uv, 0.01f, 0.99f)) / ImpostorGridSize;
 }
 
 ImpostorSample SampleFrame(SamplerState samp, float2 cell, float3 position, float3 ray)
 {
 	// The atlas's octahedral X and Z axes are swapped relative to its baked normals.
-	float3 frameDir = HemiOctahedronToVec(cell / (IMPOSTOR_GRID_SIZE - 1.0f)).zyx;
+	float3 frameDir = HemiOctahedronToVec(cell / (ImpostorGridSize - 1.0f)).zyx;
 	float3 right, up;
 	GetFrameBasis(frameDir, right, up);
 	float denominator = max(dot(ray, frameDir), 0.05f);
 	// Intersect the camera ray with this capture's plane in normalized tree space.
 	float3 projected = position - ray * (dot(position, frameDir) / denominator);
 	float2 localUV = float2(dot(projected, right), -dot(projected, up)) + 0.5f;
-	float2 gradX = ddx(localUV) / IMPOSTOR_GRID_SIZE;
-	float2 gradY = ddy(localUV) / IMPOSTOR_GRID_SIZE;
+	float2 gradX = ddx(localUV) / ImpostorGridSize;
+	float2 gradY = ddy(localUV) / ImpostorGridSize;
 
 	Texture2D depthTex = GetTexture2D(TexIdDepth);
 	float depth = depthTex.SampleGrad(samp, FrameAtlasUV(cell, localUV), gradX, gradY).r;
-	float3 depthOffset = ray * ((depth - 0.5f) * IMPOSTOR_DEPTH_SCALE / denominator);
+	float3 depthOffset = ray * ((depth - 0.5f) * ImpostorDepthScale / denominator);
 	localUV += float2(dot(depthOffset, right), -dot(depthOffset, up));
 
 	float2 atlasUV = FrameAtlasUV(cell, localUV);
@@ -162,10 +165,11 @@ ImpostorSample SampleOctahedralImpostor(SamplerState samp, PSInput input)
 	float2 f0, f1, f2;
 	float3 w;
 	float3 viewDir = WorldToImpostor(input.viewDirWS, input.yawSinCos);
-	GetOctahedralFrames(VecToHemiOctahedron(viewDir.zyx), IMPOSTOR_GRID_SIZE, f0, f1, f2, w);
+	GetOctahedralFrames(VecToHemiOctahedron(viewDir.zyx), ImpostorGridSize, f0, f1, f2, w);
 
 	float3 position = WorldToImpostor((input.worldPosition.xyz - input.treeCenterWS) / input.size, input.yawSinCos);
-	float3 ray = WorldToImpostor(normalize(ViewCameraPosition - input.worldPosition.xyz), input.yawSinCos);
+	float3 rayWS = ImpostorParallelView != 0 ? input.viewDirWS : normalize(ViewCameraPosition - input.worldPosition.xyz);
+	float3 ray = WorldToImpostor(rayWS, input.yawSinCos);
 	ImpostorSample s0 = SampleFrame(samp, f0, position, ray);
 	ImpostorSample s1 = SampleFrame(samp, f1, position, ray);
 	ImpostorSample s2 = SampleFrame(samp, f2, position, ray);
@@ -188,11 +192,16 @@ PSInput VSMain(uint vertexIdx : SV_VertexId, uint instanceId : SV_InstanceID)
 	PSInput output;
 
 	float2 uv = coords[vertexIdx];
-	VegetationInfo v = GeometryBuffer[RedirectBuffer[instanceId]];
+	VisibleVegetation visible = GetVisibleVegetation(instanceId);
+	VegetationInfo v = GeometryBuffer[visible.instanceIndex];
 
-	float size = v.scale;
-	float3 centerWS = v.position + float3(0.0f, size * 0.5f, 0.0f);
-	float3 toCam = normalize(ViewCameraPosition - centerWS);
+	float2 yaw;
+	sincos(v.rotation, yaw.x, yaw.y);
+	float size = v.scale * ImpostorSize;
+	float3 centerWS = v.position + VegetationRotate(ImpostorCenter * v.scale, yaw);
+	float3 toCam = ImpostorParallelView != 0
+		? normalize(-Sky.SunDirection)
+		: normalize(ViewCameraPosition - centerWS);
 	float3 camRightWS, camUpWS;
 	GetFrameBasis(toCam, camRightWS, camUpWS);
 
@@ -206,26 +215,15 @@ PSInput VSMain(uint vertexIdx : SV_VertexId, uint instanceId : SV_InstanceID)
 	output.treeCenterWS  = centerWS;
 	output.viewDirWS     = toCam;
 	output.size          = size;
-	sincos(v.random * 6.28318530718f, output.yawSinCos.x, output.yawSinCos.y);
+	output.yawSinCos = yaw;
+	output.seed = v.seed;
+	output.fade = visible.fade;
 
 #ifdef CHUNK_DEBUG_COLOR
 	output.chunkId = ChunkIdPosition2D(v.position.xyz, TileSize);
 #endif
 
 	return output;
-}
-
-float Hash12(float2 p)
-{
-	float3 p3 = frac(float3(p.xyx) * 0.1031);
-	p3 += dot(p3, p3.yzx + 33.33);
-	return frac((p3.x + p3.y) * p3.z);
-}
-
-float3 ApplyTreeColorVariation(float3 baseColor, float3 otherColor, float random)
-{
-	float rnd = Hash12(random.xx);
-	return lerp(otherColor, baseColor, rnd);
 }
 
 float3 HemisphereNormal(float2 inputUv, float3 worldPosition)
@@ -250,17 +248,18 @@ float3 HemisphereNormal(float2 inputUv, float3 worldPosition)
 
 GBufferOutput PSMain(PSInput input)
 {
+	VegetationDither(input.position.xy, input.seed, input.fade);
 	SamplerState colorSampler = GetDynamicMaterialSamplerLinear();
 	ImpostorSample imp = SampleOctahedralImpostor(colorSampler, input);
 
 	if (imp.albedo.a < AlphaThreshold) discard;
 
-	float3 albedo = imp.albedo.rgb;
-	albedo *= ApplyTreeColorVariation(float3(1, 1, 0.85), float3(1, 0.5, 0.5), input.random);
+	float3 albedo = imp.albedo.rgb * MaterialColor;
+	albedo *= VegetationColorVariation(input.random);
 
 	// The blended atlas normal has been transformed to world space.
 	float3 worldNormal = normalize(imp.normalOS);
-	worldNormal = lerp(worldNormal, HemisphereNormal(input.uv, input.worldPosition.xyz), 0.5f);
+	worldNormal = lerp(worldNormal, HemisphereNormal(input.uv, input.worldPosition.xyz), 0.3f);
 
 #ifdef CHUNK_DEBUG_COLOR
 	albedo = lerp(albedo, GetDebugColor(input.chunkId), 0.7);
@@ -275,6 +274,7 @@ GBufferOutput PSMain(PSInput input)
 
 void PSMainDepth(PSInput input)
 {
+	VegetationDither(input.position.xy, input.seed, input.fade);
 	SamplerState colorSampler = GetDynamicMaterialSamplerLinear();
 	ImpostorSample imp = SampleOctahedralImpostor(colorSampler, input);
 	if (imp.albedo.a < AlphaThreshold) discard;
@@ -283,6 +283,7 @@ void PSMainDepth(PSInput input)
 #ifdef ENTITY_ID
 EntityIdOutput PSMainEntityId(PSInput input)
 {
+	VegetationDither(input.position.xy, input.seed, input.fade);
 	SamplerState colorSampler = GetDynamicMaterialSamplerLinear();
 	ImpostorSample imp = SampleOctahedralImpostor(colorSampler, input);
 	if (imp.albedo.a < AlphaThreshold) discard;

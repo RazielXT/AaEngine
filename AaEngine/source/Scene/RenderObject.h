@@ -38,6 +38,7 @@ namespace RenderObjectFlag
 		NoVoxelization = 1 << 4,
 		Disabled = 1 << 5,
 		ShadowOnly = 1 << 6, // rendered only into shadow maps, can be toggled any time
+		VoxelizationOnly = 1 << 7, // voxel cascades and their shadow map only
 	};
 }
 

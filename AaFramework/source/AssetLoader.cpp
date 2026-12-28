@@ -32,10 +32,15 @@ namespace
 		for (const auto& source : resource.entities)
 		{
 			auto material = ctx.resources.materials.getMaterial(source.materialName, ctx.batch);
-			auto model = ctx.resources.models.getModel(source.mesh.name, ctx.batch, { resource.path });
-			if (!material || !model)
+			if (!material)
 			{
-				Logger::logWarning("Failed to load glTF asset object " + source.name);
+				Logger::logWarning("Failed to load glTF material " + source.materialName);
+				continue;
+			}
+			auto model = ctx.resources.models.getModel(source.mesh.name, ctx.batch, { resource.path });
+			if (!model)
+			{
+				Logger::logWarning("Failed to load glTF mesh " + source.mesh.name);
 				continue;
 			}
 

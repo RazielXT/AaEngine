@@ -3,6 +3,7 @@
 #include "App/Directories.h"
 #include "SceneParser.h"
 #include "Resources/Model/ModelResources.h"
+#include "Resources/Model/GltfLoader.h"
 #include "Resources/Shader/ShaderLibrary.h"
 #include "Resources/Material/MaterialResources.h"
 #include "RenderCore/TextureData.h"
@@ -14,6 +15,7 @@
 #include <dxgidebug.h>
 #include <algorithm>
 #include <filesystem>
+#include <stdexcept>
 
 ApplicationCore::ApplicationCore(TargetViewport& viewport)
 	: renderSystem(viewport), resources(renderSystem), renderWorld(resources), entityRenderManager(scene, renderWorld),
@@ -283,7 +285,152 @@ void ApplicationCore::loadScene()
 		}
 		instancingSystem.build("CPU spheres", cpuSphereGroup);
 		*/
-		vegetation.createChunks(renderWorld, renderSystem, resources, batch, terrain);
+		{
+			VegetationMeshLod pineLod;
+			BoundingBox pineBounds{};
+			{
+				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine.gltf",
+					{ batch, renderWorld, renderSystem, resources });
+				if (pine.entities.size() < 2)
+				{
+					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
+					throw std::runtime_error("Could not load vegetation test pine");
+				}
+
+				bool firstPart = true;
+				for (const auto& source : pine.entities)
+				{
+					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
+					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
+					if (!model || !material)
+					{
+						Logger::logError("Vegetation test oak has an invalid mesh or material: " + source.materialName);
+						continue;
+					}
+					pineLod.parts.push_back({ model, material, source.tr });
+					BoundingBox bounds;
+					model->bbox.Transform(bounds, source.tr.createWorldMatrix());
+					if (firstPart)
+						pineBounds = bounds;
+					else
+						BoundingBox::CreateMerged(pineBounds, pineBounds, bounds);
+					firstPart = false;
+				}
+			}
+
+			VegetationMeshLod pineLod1;
+			pineLod1.fromDistance = 30.f;
+			{
+				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod1.gltf",
+					{ batch, renderWorld, renderSystem, resources });
+				if (pine.entities.size() < 2)
+				{
+					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
+					throw std::runtime_error("Could not load vegetation test pine");
+				}
+
+				bool firstPart = true;
+				for (const auto& source : pine.entities)
+				{
+					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
+					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
+					if (!model || !material)
+					{
+						Logger::logError("Vegetation test pine has an invalid mesh or material: " + source.materialName);
+						continue;
+					}
+					pineLod1.parts.push_back({ model, material, source.tr });
+					BoundingBox bounds;
+					model->bbox.Transform(bounds, source.tr.createWorldMatrix());
+					if (firstPart)
+						pineBounds = bounds;
+					else
+						BoundingBox::CreateMerged(pineBounds, pineBounds, bounds);
+					firstPart = false;
+				}
+			}
+
+			VegetationMeshLod pineLod2;
+			pineLod2.fromDistance = 80.f;
+			{
+				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod2.gltf",
+					{ batch, renderWorld, renderSystem, resources });
+				if (pine.entities.size() < 2)
+				{
+					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
+					throw std::runtime_error("Could not load vegetation test pine");
+				}
+
+				bool firstPart = true;
+				for (const auto& source : pine.entities)
+				{
+					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
+					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
+					if (!model || !material)
+					{
+						Logger::logError("Vegetation test oak has an invalid mesh or material: " + source.materialName);
+						continue;
+					}
+					pineLod2.parts.push_back({ model, material, source.tr });
+					BoundingBox bounds;
+					model->bbox.Transform(bounds, source.tr.createWorldMatrix());
+					if (firstPart)
+						pineBounds = bounds;
+					else
+						BoundingBox::CreateMerged(pineBounds, pineBounds, bounds);
+					firstPart = false;
+				}
+			}
+
+			const float pineMeshHeight = pineBounds.Extents.y * 2;
+			VegetationTypeDefinition pineType;
+			pineType.name = "Pine";
+			pineType.meshLods.push_back(std::move(pineLod));
+			pineType.meshLods.push_back(std::move(pineLod1));
+			pineType.meshLods.push_back(std::move(pineLod2));
+			pineType.impostor = VegetationImpostor{
+				resources.materials.getMaterial("PineBillboard", batch), pineBounds.Center, pineMeshHeight, 8, 0.08f, { 160, 200 } };
+			pineType.impostor->tileBorder = 1.0f / 16;
+			pineType.fadeOut = { 650, 700 };
+			pineType.minScale = 9 / pineMeshHeight;
+			pineType.maxScale = 24 / pineMeshHeight;
+
+			/*VegetationTypeDefinition oakType;
+			oakType.name = "Oak";
+			oakType.impostor = VegetationImpostor{
+				resources.materials.getMaterial("OakBillboard", batch), { 0, 0.5f, 0 }, 1 };
+			oakType.fadeOut = { 650, 700 };
+			oakType.minScale = 9;
+			oakType.maxScale = 24;*/
+
+			auto* canopyModel = resources.models.getModel("pineProxy.mesh", batch, { "meshes\\trees" });
+			auto* canopyMaterial = resources.materials.getMaterial("VegetationVoxelProxy", batch);
+			if (!canopyModel || !canopyMaterial)
+			{
+				Logger::logError("Could not load vegetation canopy voxel proxy");
+				throw std::runtime_error("Invalid vegetation canopy voxel proxy");
+			}
+			auto canopyProxy = [&](Vector3 center, Vector3 size)
+			{
+				ObjectTransformation transform;
+				transform.scale = size / (Vector3(canopyModel->bbox.Extents) * 2);
+				//transform.position = center - Vector3(canopyModel->bbox.Center) * transform.scale;
+				return VegetationMeshPart{ canopyModel, canopyMaterial, transform };
+			};
+			// The first test type currently uses the pine mesh; voxelize only its upper canopy.
+			pineType.voxelizationParts.push_back(canopyProxy(
+				{ pineBounds.Center.x, pineBounds.Center.y + pineMeshHeight * 0.05f, pineBounds.Center.z },
+				{ pineBounds.Extents.x * 0.8f, pineMeshHeight * 0.7f, pineBounds.Extents.z * 0.8f }));
+			//pineType.voxelizationParts.push_back(canopyProxy({ 0, 0.65f, 0 }, { 0.5f, 0.7f, 0.5f }));
+
+			VegetationLayerDefinition forest;
+			forest.name = "Forest";
+			forest.seed = 1234;
+			forest.types.push_back(std::move(pineType));
+			//forest.types.push_back(std::move(oakType));
+			vegetation.setLayers({ std::move(forest) });
+			vegetation.createChunks(renderWorld, renderSystem, resources, batch, terrain);
+		}
 		grass.createChunks(renderWorld, renderSystem, resources, batch, terrain);
 
 		terrainSystem.attach("Terrain", environment);

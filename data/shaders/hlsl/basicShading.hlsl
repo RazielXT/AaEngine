@@ -261,6 +261,8 @@ GBufferOutput PSMain(PSInput input)
 #endif
 #ifdef VEGETATION_SHADOW
 	output.normals = float4(input.normal, EncodeMaterialId(GBUFFER_MATERIAL_GRASS));
+#elif defined(VEGETATION_TREE_SHADOW)
+	output.normals = float4(input.normal, EncodeMaterialId(GBUFFER_MATERIAL_TREE));
 #elif defined(REFLECTIVE)
 	output.normals = float4(input.normal, EncodeSurfaceReflection(Reflectivity, Roughness));
 #else

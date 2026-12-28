@@ -11,6 +11,9 @@ void RenderQueue::update(const EntityChangeDescritpion& changeInfo, GraphicsReso
 	{
 		if (order != targetOrder)
 			return;
+		if (entity->hasFlag(RenderObjectFlag::VoxelizationOnly)
+			&& !allowsVoxelizationOnly(technique, RenderViewId_VoxelizeShadowMap))
+			return;
 
 		auto matInstance = entity->material;
 		if (technique != MaterialTechnique::Default)
@@ -112,6 +115,8 @@ void RenderQueue::renderObjects(ShaderConstantsProvider& constants, ID3D12Graphi
 	for (auto& entry : entities)
 	{
 		if (entry.entity->hasFlag(RenderObjectFlag::Disabled))
+			continue;
+		if (entry.entity->hasFlag(RenderObjectFlag::VoxelizationOnly) && !allowsVoxelizationOnly(technique, constants.viewId))
 			continue;
 
 		if (technique == MaterialTechnique::Voxelize && entry.entity->hasFlag(RenderObjectFlag::NoVoxelization))

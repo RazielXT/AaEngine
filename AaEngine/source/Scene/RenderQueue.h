@@ -25,6 +25,12 @@ using EntityChanges = std::vector<EntityChangeDescritpion>;
 
 struct RenderQueue
 {
+	static constexpr bool allowsVoxelizationOnly(MaterialTechnique technique, RenderViewId view)
+	{
+		return technique == MaterialTechnique::Voxelize
+			|| (technique == MaterialTechnique::DepthShadowmap && view == RenderViewId_VoxelizeShadowMap);
+	}
+
 	struct EntityEntry
 	{
 		const MaterialBase* base{};

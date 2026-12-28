@@ -39,7 +39,7 @@ void WaterTextureToMeshCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT
 	commandList->Dispatch(data.width / 8, data.height / 8, 1);
 }
 
-void WaterTextureToTextureCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT water, UINT terrain, UINT velocity, UINT w, UINT h, D3D12_GPU_DESCRIPTOR_HANDLE outputNormal, D3D12_GPU_DESCRIPTOR_HANDLE outputHeight, D3D12_GPU_DESCRIPTOR_HANDLE outputFlow, Vector3 camPos)
+void WaterTextureToTextureCS::dispatch(ID3D12GraphicsCommandList* commandList, UINT water, UINT velocity, UINT w, UINT h, D3D12_GPU_DESCRIPTOR_HANDLE outputNormal, D3D12_GPU_DESCRIPTOR_HANDLE outputHeight, D3D12_GPU_DESCRIPTOR_HANDLE outputFlow, Vector2 worldSize, float heightScale)
 {
 	commandList->SetPipelineState(pipelineState.Get());
 	commandList->SetComputeRootSignature(signature);
@@ -49,11 +49,11 @@ void WaterTextureToTextureCS::dispatch(ID3D12GraphicsCommandList* commandList, U
 		UINT width;
 		UINT height;
 		UINT water;
-		UINT terrain;
 		UINT velocity;
-		XMFLOAT2 camPos;
+		XMFLOAT2 texelWorldSize;
+		float heightScale;
 	}
-	data = { w, h, water, terrain, velocity, {camPos.x, camPos.z} };
+	data = { w, h, water, velocity, { worldSize.x / w, worldSize.y / h }, heightScale };
 
 	commandList->SetComputeRoot32BitConstants(0, sizeof(data) / sizeof(float), &data, 0);
 	commandList->SetComputeRootDescriptorTable(1, outputNormal);

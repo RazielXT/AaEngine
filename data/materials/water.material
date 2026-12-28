@@ -43,7 +43,10 @@ material WaterLake
 	{
 		float WaterFade 20
 		float WaterAspect 1
-		float WaterColor 0.15 0.3 0.4
+		float WaterColor #143043
+		float WaterDetailStrength 0.35
+		float WaterDetailScale 0.12
+		float WaterFlowSpeed 0.15
 	}
 }
 

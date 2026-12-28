@@ -96,6 +96,19 @@ float getPssmShadow(float4 wp, float cameraDistance, float dotView, SamplerState
 	return getPssmShadow(wp, cameraDistance, dotView, sampler, params, 0.0f);
 }
 
+float getPssmShadowFar(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
+{
+	float biasSlopeAdjust = 1;
+
+	if (dotView < 0.5)
+		biasSlopeAdjust += (0.5 - dotView) * 5;
+
+	uint ShadowIndex = 3;
+	float ShadowBias[4] = { 0.00002, 0.00003, 0.0001, 0.0003 };
+
+	return getCascadeShadow(wp, ShadowIndex, ShadowBias[ShadowIndex] * biasSlopeAdjust, 0, sampler, params).x;
+}
+
 float3 getPssmShadowIndex(float4 wp, float cameraDistance, float dotView, SamplerState sampler, SkyParams params)
 {
 	float biasSlopeAdjust = 1;

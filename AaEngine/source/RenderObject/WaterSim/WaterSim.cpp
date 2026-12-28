@@ -37,7 +37,7 @@ void WaterSim::initializeGpuResources(RenderSystem& renderSystem, GraphicsResour
 		resources.descriptors.createTextureView(w);
 	}
 
-	waterNormalTexture.InitUAV(renderSystem.core.device, TextureSize, TextureSize, DXGI_FORMAT_R8G8_SNORM, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, { .mipLevels = 5 });
+	waterNormalTexture.InitUAV(renderSystem.core.device, TextureSize, TextureSize, DXGI_FORMAT_R16G16_SNORM, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, { .mipLevels = 5 });
 	waterNormalTexture.SetName("WaterNormalTexture");
 	resources.descriptors.createUAVView(waterNormalTexture);
 	resources.descriptors.createTextureView(waterNormalTexture);
@@ -260,6 +260,13 @@ void WaterSim::updateCompute(RenderSystem& renderSystem, ID3D12GraphicsCommandLi
 		return;
 	}
 
+	float waterVisibilityDistance;
+	if (!entity->GetMaterialParam("WaterFade", &waterVisibilityDistance))
+	{
+		Logger::logError("Water material is missing WaterFade");
+		return;
+	}
+
 	CommandsMarker marker(computeList, "WaterSim", PixColor::LightBlue);
 	UINT waterResultIdx = 0;
 	UINT smoothOutputIdx = 0;
@@ -375,7 +382,10 @@ void WaterSim::updateCompute(RenderSystem& renderSystem, ID3D12GraphicsCommandLi
 
 	waterHeight[smoothOutputIdx].Transition(computeList, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
 	waterVelocity[waterResultIdx].Transition(computeList, D3D12_RESOURCE_STATE_UNORDERED_ACCESS, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
-	waterToTextureCS.dispatch(computeList, waterHeight[smoothOutputIdx].view.srvHeapIndex, terrainHeightSrvIndex, waterVelocity[waterResultIdx].view.srvHeapIndex, TextureSize, TextureSize, waterNormalTexture.view.uavHandle, waterHeightMeshTexture.view.uavHandle, waterFlowTexture.view.uavHandle, lastCameraPos);
+	waterToTextureCS.dispatch(computeList, waterHeight[smoothOutputIdx].view.srvHeapIndex,
+		waterVelocity[waterResultIdx].view.srvHeapIndex, TextureSize, TextureSize,
+		waterNormalTexture.view.uavHandle, waterHeightMeshTexture.view.uavHandle,
+		waterFlowTexture.view.uavHandle, worldSize, worldHeightScale);
 	D3D12_RESOURCE_BARRIER mipBarriers[] = {
 		CD3DX12_RESOURCE_BARRIER::UAV(waterNormalTexture.texture.Get()),
 		CD3DX12_RESOURCE_BARRIER::UAV(waterFlowTexture.texture.Get())
@@ -405,6 +415,7 @@ void WaterSim::updateCompute(RenderSystem& renderSystem, ID3D12GraphicsCommandLi
 		params.dryingSpeed = 1.1f;
 		params.resetState = sceneRenderingStateNeedsReset ? 1 : 0;
 		entity->GetMaterialParam("WaterColor", &params.waterColor);
+		params.waterVisibilityDistance = waterVisibilityDistance;
 		cameraWaterStateCS.dispatch(computeList, params, sceneRenderingStateBuffer.Get());
 
 		auto uavBarrier = CD3DX12_RESOURCE_BARRIER::UAV(sceneRenderingStateBuffer.Get());

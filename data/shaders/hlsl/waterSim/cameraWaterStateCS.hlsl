@@ -13,6 +13,7 @@ cbuffer CameraWaterStateParams : register(b0)
 	float dryingSpeed;
 	uint resetState;
 	float3 waterColor;
+	float waterVisibilityDistance;
 };
 
 RWStructuredBuffer<SceneRenderingStateParams> SceneRenderingState : register(u0);
@@ -58,6 +59,7 @@ void CSMain(uint3 DTid : SV_DispatchThreadID)
 	state.Underwater = saturate(nextState);
 	state.UnderwaterDepth = waterDepth;
 	state.WaterColor = lerp(state.WaterColor, SrgbToLinear(waterColor), state.Underwater);
+	state.WaterVisibilityDistance = max(waterVisibilityDistance, 0.0001f);
 
 	SceneRenderingState[0] = state;
 }

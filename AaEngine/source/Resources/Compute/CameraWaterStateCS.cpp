@@ -19,6 +19,7 @@ void CameraWaterStateCS::dispatch(ID3D12GraphicsCommandList* commandList, const 
 		UINT resetState;
 		UINT _pad;
 		Vector3 waterColor;
+		float waterVisibilityDistance;
 	}
 	data = {
 		params.waterHeightSrvIndex,
@@ -31,7 +32,8 @@ void CameraWaterStateCS::dispatch(ID3D12GraphicsCommandList* commandList, const 
 		params.waterHeightStart,
 		params.dryingSpeed,
 		params.resetState,
-		{},	params.waterColor
+		{},	params.waterColor,
+		params.waterVisibilityDistance
 	};
 
 	commandList->SetComputeRoot32BitConstants(0, sizeof(data) / sizeof(UINT), &data, 0);

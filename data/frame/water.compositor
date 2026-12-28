@@ -1,5 +1,6 @@
 compositor Water
 {
+	// Water normals store world XZ; consumers reconstruct positive Y.
 	texture sceneTransparentTextures target_size Color:DXGI_FORMAT_R16G16B16A16_FLOAT Normal:DXGI_FORMAT_R16G16_SNORM Depth
 
 	// Reflections are traced for front-most reflector only (water, or reflective opaque surface not behind water)

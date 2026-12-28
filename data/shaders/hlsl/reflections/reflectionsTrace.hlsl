@@ -5,6 +5,7 @@
 #include "hlsl/sky/SkyColor.hlsl"
 #include "hlsl/sky/SkyParams.hlsl"
 #include "hlsl/reflections/reflectionsCommon.hlsl"
+#include "hlsl/water/waterCommon.hlsl"
 #include "hlsl/voxels/anisoSeparate/VoxelRayTracingCommon.hlsl"
 
 // Unified half res screen space reflections for front-most reflector, water (transparent) or reflective opaque surface
@@ -96,9 +97,8 @@ bool FindReflector(int2 halfResPixel, int2 size, out Reflector r)
 		{
 			r.texel = texel;
 			r.depth = TransparentDepth.Load(int3(texel, 0));
-			// water normal target stores xy only, kept as is to preserve established water look
-			r.normal = float3(TransparentNormal.Load(int3(texel, 0)), 0);
-			r.roughness = 0;
+			r.normal = DecodeWaterNormal(TransparentNormal.Load(int3(texel, 0)));
+			r.roughness = WaterFilteredRoughness(TransparentNormal, TransparentColor, texel, r.normal);
 			r.type = REFLECTOR_WATER;
 			return true;
 		}
@@ -257,12 +257,12 @@ TraceOutput PSMain(VS_OUTPUT input)
 
 	float3 reflectionVector = normalize(reflect(cameraVector, reflector.normal));
 
-	if (isWater && SceneRenderingState[0].Underwater == 1.0f)
-		reflectionVector.y *= -1;
-
 	float3 origin, direction;
 	float tMax;
-	BuildScreenRay(worldPosition + reflector.normal * (viewDistance * RAY_NORMAL_OFFSET), reflectionVector, size, origin, direction, tMax);
+	float3 offsetNormal = reflector.normal;
+	if (isWater && dot(cameraVector, offsetNormal) > 0)
+		offsetNormal = -offsetNormal;
+	BuildScreenRay(worldPosition + offsetNormal * (viewDistance * RAY_NORMAL_OFFSET), reflectionVector, size, origin, direction, tMax);
 
 	float pixelsPerT = max(abs(direction.x), abs(direction.y));
 	float tStart = min(RAY_START_PIXELS / max(pixelsPerT, 1e-4f), tMax);
@@ -281,12 +281,10 @@ TraceOutput PSMain(VS_OUTPUT input)
 
 	float blurSigma = WATER_BLUR_SIGMA;
 
-	if (!isWater)
-	{
-		// Reflection cone footprint grows with traced distance, screen length is used as its projected proxy
-		float rayLengthHalfRes = length(direction.xy * rayT) * 0.5f;
-		blurSigma = min(MAX_BLUR_SIGMA, 0.5f * rayLengthHalfRes * RoughnessToConeTan(reflector.roughness));
-	}
+	// Reflection cone footprint grows with traced distance, screen length is used as its projected proxy.
+	float rayLengthHalfRes = length(direction.xy * rayT) * 0.5f;
+	float coneSigma = min(MAX_BLUR_SIGMA, 0.5f * rayLengthHalfRes * RoughnessToConeTan(reflector.roughness));
+	blurSigma = isWater ? max(blurSigma, coneSigma) : coneSigma;
 
 	if (reflection.a < 1)
 	{
@@ -303,7 +301,9 @@ TraceOutput PSMain(VS_OUTPUT input)
 		blurSigma = max(blurSigma, MAX_BLUR_SIGMA * 0.5f);
 	}
 
-	float3 skyColor = isWater ? getSkyColor(-cameraVector, Sky, LinearWrapSampler) : getSkyColor(reflectionVector, Sky, LinearWrapSampler);
+	float3 skyColor = getSkyColor(reflectionVector, Sky, LinearWrapSampler) * saturate(reflectionVector.y * 3);
+	if (isWater && SceneRenderingState[0].Underwater == 1.0f)
+		skyColor = SceneRenderingState[0].WaterColor * Sky.SunColor;
 
 	float skyObscurance = saturate(GiTexture.Load(int3(input.Position.xy, 0)).w - 0.9) * 10;
 

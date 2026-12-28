@@ -9,6 +9,7 @@
 #include "hlsl/sky/SkyParams.hlsl"
 #include "hlsl/common/NormalDecoding.hlsl"
 #include "hlsl/common/Srgb.hlsl"
+#include "hlsl/water/waterCommon.hlsl"
 
 float4x4 ViewProjectionMatrix;
 float4x4 InvViewProjectionMatrix;
@@ -17,6 +18,9 @@ float3 CameraPosition;
 float WaterFade;
 float3 WaterColor;
 float WaterAspect;
+float WaterDetailStrength;
+float WaterDetailScale;
+float WaterFlowSpeed;
 
 float Time;
 float2 ViewportSizeInverse;
@@ -66,15 +70,6 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	GridVertexInfo info = ReadGridVertexInfo(InstancingBuffer[instanceID], vertexID, ResourceDescriptorHeap[TexIdHeightmap], LinearSampler, p);
 	info.position.z = WorldPosition.z + (info.position.z - WorldPosition.z) * WaterAspect;
 
-
-	const float2 NormalUv = info.uv * 30 - Time * 0.03;
-	const float2 NormalUv2 = info.uv * 33 + Time * 0.031;
-	float3 normalTex = 0.5 * (GetTexture2D(TexIdNormal).SampleLevel(LinearWrapSampler, NormalUv, 0).rgr * 2.0f - 1.0f);
-	normalTex += 0.5 * (GetTexture2D(TexIdNormal).SampleLevel(LinearWrapSampler, NormalUv2, 0).rgr * 2.0f - 1.0f);
-	normalTex.z  = sqrt(saturate(1.0f - dot(normalTex.xy, normalTex.xy)));
-	normalTex = lerp(normalTex, float3(0, 0, 1), 0.6);
-	//info.position.y -= normalTex.r * 10;
-
 	PSInput result;
 	result.worldPosition = info.position;
 	result.position = mul(result.worldPosition, ViewProjectionMatrix);
@@ -86,12 +81,51 @@ struct PSOutput
 {
 	float4 color : SV_Target0;
 	float2 normal : SV_Target1;
-	//float caustics : SV_Target2;
 };
 
-float3 BlendUDN(float3 n1, float3 n2)
+float2 ReadDetailSlope(float2 uv)
 {
-	return normalize(float3(n1.xy + n2.xy, n1.z * n2.z));
+	float3 n = DecodeNormalTexture(GetTexture2D(TexIdNormal).Sample(LinearWrapSampler, uv).rg);
+	return n.xy / max(n.z, 0.1f);
+}
+
+float2 ReadFlowDetail(float2 worldXZ, float2 flow, float phase)
+{
+	const float cycleSeconds = 4.0f;
+	float2 uv = (worldXZ - flow * (phase - 0.5f) * cycleSeconds * WaterFlowSpeed) * WaterDetailScale;
+	float2 slope1 = ReadDetailSlope(uv);
+	float2 slope2 = ReadDetailSlope(float2(-uv.y, uv.x) * 1.23f + 0.37f);
+	return 0.5f * (slope1 + float2(slope2.y, -slope2.x));
+}
+
+float2 RippleSlope(float2 worldXZ, float2 direction, float wavelength, float amplitude, float speed)
+{
+	float frequency = 6.2831853f / wavelength;
+	float phase = dot(worldXZ, direction) * frequency - Time * speed;
+	return -direction * (amplitude * frequency * cos(phase));
+}
+
+float3 ReadWaterSurfaceNormal(PSInput input)
+{
+	float3 base = ReadGridNormal(ResourceDescriptorHeap[TexIdMeshNormal], LinearSampler, input.uv);
+	float2 flow = GetTexture2D(TexIdFlowmap).Sample(LinearSampler, input.uv).xy + float2(0.15f, 0.09f);
+	float phase1 = frac(Time * 0.25f);
+	float phase2 = frac(phase1 + 0.5f);
+	float weight = 1 - abs(2 * phase1 - 1);
+	float2 detail = lerp(ReadFlowDetail(input.worldPosition.xz, flow, phase2),
+		ReadFlowDetail(input.worldPosition.xz, flow, phase1), weight);
+
+	float2 ripples = RippleSlope(input.worldPosition.xz, float2(0.8f, 0.6f), 4, 0.035f, 2.2f);
+	ripples += RippleSlope(input.worldPosition.xz, float2(-0.6f, 0.8f), 1.7f, 0.012f, 3.5f);
+	ripples += RippleSlope(input.worldPosition.xz, float2(0.28f, -0.96f), 0.8f, 0.004f, 5);
+	float rippleFade = 1 - smoothstep(30, 150, length(input.worldPosition.xyz - CameraPosition));
+	detail = (detail + ripples * rippleFade) * WaterDetailStrength;
+
+	float3 reference = abs(base.x) < 0.9f ? float3(1, 0, 0) : float3(0, 0, 1);
+	float3 tangent = normalize(reference - base * dot(reference, base));
+	float3 bitangent = cross(tangent, base);
+	float3 normal = tangent * detail.x + bitangent * detail.y + base;
+	return normalize(float3(normal.x, max(normal.y, 0.001f), normal.z));
 }
 
 PSOutput PSMain(PSInput input)
@@ -99,40 +133,27 @@ PSOutput PSMain(PSInput input)
 	float2 ScreenUV = input.position.xy * ViewportSizeInverse;
 
 	Texture2D DepthBufferHigh = GetTexture2D(TexIdSceneDepthHigh);
-	float groundZ = DepthBufferHigh.Sample(LinearWrapSampler, ScreenUV).r;
-	float3 groundPosition = ReconstructWorldPosition(ScreenUV, groundZ, InvViewProjectionMatrix);
+	float groundZ = DepthBufferHigh.Sample(DepthSampler, ScreenUV).r;
+	float3 groundPosition = ReconstructWorldPosition(ScreenUV, max(groundZ, 1e-6f), InvViewProjectionMatrix);
 	float groundDistance = length(input.worldPosition.xyz - groundPosition);
 
 	//float3 voxelUV = (input.worldPosition.xyz-VoxelInfo.FarVoxels.Offset)/VoxelInfo.FarVoxels.WorldSize;
 	//Texture3D voxelmap = ResourceDescriptorHeap[VoxelInfo.FarVoxels.TexId];
 	//albedo.rgb *= max(0.1, (voxelmap.SampleLevel(LinearWrapSampler, voxelUV, 3).rgb + voxelmap.SampleLevel(LinearWrapSampler, voxelUV, 4).rgb * 2) * 10);
 
-	float2 flow = GetTexture2D(TexIdFlowmap).Sample(LinearWrapSampler, input.uv).xy;
+	float3 normal = ReadWaterSurfaceNormal(input);
 
-	const float2 NormalUv = input.uv * 30 - Time * 0.02 + flow * 1.1;
-	const float2 NormalUv2 = input.uv.yx * 36 + Time * 0.023 + flow;
-	float2 normalTex1 = GetTexture2D(TexIdNormal).Sample(LinearWrapSampler, NormalUv).rg;
-	float2 normalTex2 = GetTexture2D(TexIdNormal).Sample(LinearWrapSampler, NormalUv2).rg;
-
-	float2 normalAvg = lerp(normalTex1, normalTex2, 0.5);
-	float3 normalTex = DecodeNormalTexture(normalAvg);
-
-	float3 normal = ReadGridNormal(ResourceDescriptorHeap[TexIdMeshNormal], LinearSampler, input.uv);
-	//normal = lerp(normal, normalize(normalTex), 0.08);
-	normal = BlendUDN(normal, normalTex);
-
-	const float FadeDistance = WaterFade + 0.0001f;
+	const float FadeDistance = max(WaterFade, 0.0001f);
 	float fade = groundDistance / FadeDistance;
 
 	float4 albedo;
-	albedo.a = saturate(normal.r * 0.2 + fade);
+	albedo.a = max(0.001f, saturate(fade));
 
-	float lighting = abs(dot(-Sky.SunDirection, normal)) * 0.5f + 0.5f;
-	albedo.rgb = SrgbToLinear(WaterColor) * lighting * Sky.SunColor;
+	albedo.rgb = SrgbToLinear(WaterColor);
 
 	PSOutput output;
 	output.color = albedo;
-	output.normal = normal.xy;
+	output.normal = normal.xz;
 
 	/*float2 projSpeed = float2(1,1);
 	float2 projOffset = Time * projSpeed * 10 / 8.f;

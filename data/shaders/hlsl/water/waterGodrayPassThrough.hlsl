@@ -10,7 +10,7 @@ float4 PSMain(VS_OUTPUT input) : SV_TARGET
 {
 	float2 normal = normalMap.Sample(LinearSampler, input.TexCoord).xy;
 	
-	float color = saturate(abs(normal.x)- 0.15f) * 0.15f;
+	float color = saturate(length(normal) - 0.15f) * 0.15f;
 	
 	return float4(color.xxx, 0);
 }

@@ -37,6 +37,7 @@ ApplicationCore::ApplicationCore(TargetViewport& viewport)
 ApplicationCore::~ApplicationCore()
 {
 	renderSystem.core.WaitForAllFrames();
+	vegetationPhysics.clear(physicsMgr);
 	scene.Clear();
 	renderWorld.update();
 	renderWorld.removeObjects(ObjectType::Instanced, instancing);
@@ -84,6 +85,11 @@ void ApplicationCore::initialize(const TargetWindow& window, const InitParams& a
 
 	physicsMgr.init();
 	terrainPhysics.init(renderSystem.core.device);
+	vegetationPhysics.initialize(*renderSystem.core.device, resources.shaders, resources.shaderBuffers);
+	vegetation.postUpdateCallback = [this](ID3D12GraphicsCommandList* cmd, const Vegetation::PlacementBuffers& placement)
+	{
+		vegetationPhysics.recordQuery(cmd, placement);
+	};
 
 	Logger::log("ApplicationCore Initialized");
 }
@@ -130,6 +136,8 @@ void ApplicationCore::renderFrame(Camera& camera)
 
 	waterSystem.update(camera.getPosition());
 	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
+	vegetationPhysics.beginFrame(camera.getPosition(), timeSinceLastFrame,
+		renderServices.get<Vegetation>() && renderServices.get<ProgressiveTerrain>(), physicsMgr);
 	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
 
 	animationSystem.update(timeSinceLastFrame, renderSystem.core.frameIndex);
@@ -142,6 +150,7 @@ void ApplicationCore::renderFrame(Camera& camera)
 
 	RenderContext ctx = { &camera };
 	compositor->render(ctx);
+	vegetationPhysics.submitted(renderSystem.core.commandQueue);
 }
 
 HRESULT ApplicationCore::present()
@@ -209,6 +218,7 @@ void ApplicationCore::updateEnvironment(const SceneState::Environment& environme
 void ApplicationCore::loadScene()
 {
 	renderSystem.core.WaitForAllFrames();
+	vegetationPhysics.clear(physicsMgr);
 	scene.Clear();
 	renderWorld.update();
 	renderWorld.clear();
@@ -383,6 +393,9 @@ void ApplicationCore::loadScene()
 			}
 
 			const float pineMeshHeight = pineBounds.Extents.y * 2;
+			vegetationPhysics.configure({ VegetationTrunkCollider{
+				pineMeshHeight * 0.02f, pineMeshHeight * 0.5f,
+				{ pineBounds.Center.x, pineBounds.Center.y - pineMeshHeight * 0.25f, pineBounds.Center.z } } });
 			VegetationTypeDefinition pineType;
 			pineType.name = "Pine";
 			pineType.meshLods.push_back(std::move(pineLod));

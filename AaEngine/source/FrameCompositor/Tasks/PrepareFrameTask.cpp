@@ -65,6 +65,7 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 		if (vegetation)
 		{
 			vegetation->update(cmd.commandList, ctx.camera->getPosition(), *terrain);
+			vegetation->notifyPlacementConsumers(cmd.commandList, *terrain);
 			vegetation->updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, *terrain);
 			for (UINT i = 0; i < _countof(shadowMaps.cascades); ++i)
 				if (shadowMaps.cascades[i].update)

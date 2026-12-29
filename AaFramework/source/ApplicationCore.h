@@ -9,6 +9,7 @@
 #include "Resources/GraphicsResources.h"
 #include "Physics/PhysicsManager.h"
 #include "Physics/TerrainPhysics.h"
+#include "Physics/VegetationPhysics.h"
 #include "Physics/WaterSimInteractionUpdater.h"
 #include "RenderObject/Sky/SkyRendering.h"
 #include "RenderObject/Grass/Grass.h"
@@ -85,6 +86,7 @@ public:
 	WaterSystem waterSystem;
 	FrameParameters params;
 	TerrainPhysics terrainPhysics;
+	VegetationPhysics vegetationPhysics;
 	WaterSimInteractionUpdater waterInteraction;
 	FrameCompositor* compositor;
 	ShadowMaps* shadowMap;

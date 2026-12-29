@@ -106,6 +106,7 @@
     <ClCompile Include="source\Physics\Render\PhysicsRenderer.cpp" />
     <ClCompile Include="source\Physics\Render\PhysicsRenderTask.cpp" />
     <ClCompile Include="source\Physics\TerrainPhysics.cpp" />
+    <ClCompile Include="source\Physics\VegetationPhysics.cpp" />
     <ClCompile Include="source\Physics\WaterSimInteractionUpdater.cpp" />
     <ClCompile Include="source\SceneParser.cpp" />
     <ClCompile Include="source\SceneState.cpp" />
@@ -144,6 +145,7 @@
     <ClInclude Include="source\Physics\Render\PhysicsRenderer.h" />
     <ClInclude Include="source\Physics\Render\PhysicsRenderTask.h" />
     <ClInclude Include="source\Physics\TerrainPhysics.h" />
+    <ClInclude Include="source\Physics\VegetationPhysics.h" />
     <ClInclude Include="source\Physics\WaterSimInteractionUpdater.h" />
     <ClInclude Include="source\SceneParser.h" />
     <ClInclude Include="source\SceneState.h" />

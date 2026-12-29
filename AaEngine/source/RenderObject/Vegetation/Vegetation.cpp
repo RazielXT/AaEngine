@@ -155,6 +155,7 @@ void Vegetation::clear()
 		visible.Reset();
 	bucketCount = typeCount = subgroupCount = 0;
 	boundsPadding = maxDistance = 0;
+	placementReady = false;
 }
 
 void Vegetation::detach(RenderWorld& world)
@@ -486,6 +487,14 @@ void Vegetation::update(ID3D12GraphicsCommandList* cmd, const Vector3& cameraPos
 		updateEntityPositions(terrain.params, chunkSize);
 	}
 	regenerateDirtyTiles(cmd, terrain);
+	placementReady = true;
+}
+
+void Vegetation::notifyPlacementConsumers(ID3D12GraphicsCommandList* cmd, const ProgressiveTerrain& terrain) const
+{
+	if (postUpdateCallback && placementReady && infoBuffer && subgroupMetaBuffer)
+		postUpdateCallback(cmd, { infoBuffer.Get(), subgroupMetaBuffer.Get(), subgroupCount,
+			terrain.params.tileSize / ChunksPerTerrainTile });
 }
 
 void Vegetation::updateCulling(ID3D12GraphicsCommandList* cmd, const Camera& cullCamera, const Camera& distanceCamera,

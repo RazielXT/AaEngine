@@ -13,6 +13,7 @@
 #include "Scene/RenderObject.h"
 #include <thread>
 #include <format>
+#include <algorithm>
 
 using namespace JPH;
 #include <Samples/Layers.h>
@@ -103,7 +104,8 @@ namespace
 	RefConst<Shape> CreateCylinderShape(float height, float radius, Vec3 offset, Vec3 scale)
 	{
 		RefConst<Shape> shape;
-		shape = new CylinderShape(height * 0.5f, radius);
+		const float convexRadius = std::min({ cDefaultConvexRadius, height * 0.25f, radius * 0.5f });
+		shape = new CylinderShape(height * 0.5f, radius, convexRadius);
 
 		if (offset != Vec3::sReplicate(0.0f))
 			shape = RotatedTranslatedShapeSettings(offset, Quat::sIdentity(), shape).Create().Get();

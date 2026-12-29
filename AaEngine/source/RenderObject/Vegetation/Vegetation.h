@@ -7,6 +7,7 @@
 #include "Scene/RenderObject.h"
 #include "RenderObject/Terrain/TerrainGridParams.h"
 #include <memory>
+#include <functional>
 
 class RenderWorld;
 class ProgressiveTerrain;
@@ -120,6 +121,15 @@ struct VegetationTile
 class Vegetation
 {
 public:
+	struct PlacementBuffers
+	{
+		ID3D12Resource* instances{};
+		ID3D12Resource* subgroups{};
+		UINT subgroupCount{};
+		float chunkSize{};
+	};
+	// Called on the graphics command list after placement updates, including when placement is frozen.
+	std::function<void(ID3D12GraphicsCommandList*, const PlacementBuffers&)> postUpdateCallback;
 	void initialize(RenderSystem&, GraphicsResources&, ResourceUploadBatch&);
 	// Configure before createChunks; an empty list disables vegetation.
 	void setLayers(std::vector<VegetationLayerDefinition>);
@@ -132,6 +142,7 @@ public:
 	void update(ID3D12GraphicsCommandList*, const Vector3& cameraPos, const ProgressiveTerrain&);
 	void updateCulling(ID3D12GraphicsCommandList*, const Camera& cullCamera, const Camera& distanceCamera,
 		const ProgressiveTerrain&, UINT viewIndex = 0);
+	void notifyPlacementConsumers(ID3D12GraphicsCommandList*, const ProgressiveTerrain&) const;
 
 	static constexpr UINT ChunksPerTerrainTile = 2;
 	static constexpr UINT VegGridSize = ChunksPerTerrainTile * 2;
@@ -178,6 +189,7 @@ private:
 	VegetationBucketsComputeShader clearBucketsCS;
 	VegetationBucketsComputeShader prefixCS;
 	bool updatingEnabled = true;
+	bool placementReady = false;
 	UINT bucketCount{};
 	UINT typeCount{};
 	UINT subgroupCount{};

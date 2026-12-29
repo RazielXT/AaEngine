@@ -58,9 +58,6 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 
 	GridVertexInfo info = ReadGridVertexInfo(tile, vertexID, ResourceDescriptorHeap[NonUniformResourceIndex(tile.HeightmapId)], LinearWrapSampler, p);
 
-	float heightTexture = GetTexture2D(TexIdGrass).SampleLevel(LinearWrapSampler, info.uv * 50 * 10 / 8.f, 0).w;
-	//info.position.y -= heightTexture * 0.25 - 0.2;
-
 	PSInput result;
 	result.worldPosition = info.position;
 	result.position = mul(result.worldPosition, ViewProjectionMatrix);
@@ -78,42 +75,12 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	return result;
 }
 
-
-float3 CreateDistanceWeigths4(float camDistance, float distances[4], float scales[4])
-{
-	float lerpWeight = 1;
-	float closeDetailUv = 1;
-	float farDetailUv = scales[0];
-
-	for (int i = 0; i < 3; i++)
-	{
-		lerpWeight = saturate((camDistance - distances[i]) / (distances[i + 1] - distances[i]));
-		closeDetailUv = farDetailUv;
-		farDetailUv = scales[i + 1];
-		
-		if (lerpWeight < 1.f)
-			break;
-	}
-	
-	return float3(closeDetailUv, farDetailUv, lerpWeight);
-}
-
 float4 ReadDistanceTexture(uint texId, SamplerState sampler, float2 uv, float3 weights)
 {
 	float4 normalTexClose = GetTexture2D(texId).Sample(sampler, uv * weights.x);
 	float4 normalTex = GetTexture2D(texId).Sample(sampler, uv * weights.y);
 
 	return float4(lerp(normalTexClose.rgb, normalTex.rgb, weights.z), normalTexClose.a);
-}
-
-float3 UnpackNormal(float3 n)
-{
-    return float3(n.xy * 2 - 1, n.z);
-}
-
-float3 BlendUDN(float3 n1, float3 n2)
-{
-    return normalize(float3(n1.xy + n2.xy, n1.z * n2.z));
 }
 
 float GetLayerWeight(float3 worldPos, float normalWeight, float rockAlpha)
@@ -181,27 +148,19 @@ GBufferOutput PSMain(PSInput input)
 {
 	SamplerState sampler = GetDynamicMaterialSamplerLinear();
 	float3 cameraView = CameraPosition - input.worldPosition.xyz;
-	float camDistance = length(cameraView) * 8.f;
+	float camDistance = length(cameraView);
 
 	GridTBN tbn = ReadGridTBN(ResourceDescriptorHeap[NonUniformResourceIndex(input.normalmapId)], sampler, input.uv);
 
-	//float diffuseStepDistance[4] = { 0, 50, 2000, 6000 };
-	//float diffuseStepScale[4] = { 4, 1.f/2, 1.f/5, 1.f/20 };
-	//float3 diffuseDistanceWeights = CreateDistanceWeigths4(camDistance, diffuseStepDistance, diffuseStepScale);
-	//float4 rockTexture = ReadDistanceTexture(TexIdDiffuse, sampler, texCoords, diffuseDistanceWeights);
-
-	//float4 rockFarTexture = GetTexture(TexIdDiffuse).Sample(sampler, texCoords / 10.f);
-	//float rockFarWeight = saturate((camDistance - 500) / 1000);
 	float triplanarScale = 0.3f;
 	float triplanarScaleFar = triplanarScale * 0.1;
-	float rockDistanceWeight = saturate(camDistance / 300);
+	float rockDistanceWeight = saturate(camDistance / 40);
 	float layerBlendDistance = saturate(rockDistanceWeight * rockDistanceWeight);
 	float normalWeight = smoothstep(0.3, 1, tbn.N.y * tbn.N.y);
 	float3 positionDx = ddx(input.worldPosition.xyz);
 	float3 positionDy = ddy(input.worldPosition.xyz);
 
-	// camDistance uses the terrain shader's 8x distance scale: fade from 8 to 24 world units.
-	float parallaxFade = 1 - smoothstep(64, 192, camDistance);
+	float parallaxFade = 1 - smoothstep(8, 24, camDistance);
 	float3 viewDir = cameraView / max(length(cameraView), 0.0001);
 	float3 offset = TerrainParallaxOffset(input.worldPosition.xyz, viewDir, tbn.N, normalWeight,
 		layerBlendDistance, triplanarScale, parallaxFade, positionDx, positionDy, sampler);
@@ -212,12 +171,12 @@ GBufferOutput PSMain(PSInput input)
 	float4 rockTextureFar = SampleTriplanar(TexIdDiffuse, sampler, input.worldPosition.xyz, tbn.N, triplanarScaleFar);
 	float4 rockTexture = lerp(rockTextureNear, rockTextureFar, rockDistanceWeight);
 
-	float3 rock = rockTexture.rgb * float3(0.95, 1, 0.9) * 0.7;
+	float3 rock = rockTexture.rgb * float3(0.67, 0.7, 0.63);
 
 	float4 grassTexture = GetTexture2D(TexIdGrass).Sample(sampler, texCoords * 10);
 
-	float3 mud = (rockTexture.rgb + grassTexture.ggg) * 0.5 * float3(0.4, 0.2, 0.1) * 0.8; // Color for brown
-	float3 grass = grassTexture.rgb * float3(0.5, 0.8, 0.55) * 0.45;
+	float3 mud = (rockTexture.rgb + grassTexture.ggg) * float3(0.16, 0.08, 0.04); // Color for brown
+	float3 grass = grassTexture.rgb * float3(0.23, 0.35, 0.25);
 
 	float weightFunc = GetLayerWeight(materialPosition, normalWeight, rockTextureNear.w);
 	float rockWeight = GetRockWeight(weightFunc, layerBlendDistance);
@@ -225,8 +184,7 @@ GBufferOutput PSMain(PSInput input)
 
 	float3 albedoMid = lerp(mud, grass, grassWeight);
 	float3 albedo = lerp(rock, albedoMid, rockWeight);
-	//albedo *= pow(max(smoothstep(0.8, 0.01, 1 - rockWeight), smoothstep(0.1, 0.8, 1 - rockWeight)), 1);
-	float grassDistanceWeight = saturate((camDistance - 50) / 800);
+	float grassDistanceWeight = saturate((camDistance - 7) / 100);
 	float3 grassNormalTexture = lerp(GetTexture2D(TexIdGrassNormal).Sample(sampler, texCoords * 10), GetTexture2D(TexIdGrassNormal).Sample(sampler, texCoords * 2), grassDistanceWeight).rgb * 2 - 1;
 	grassNormalTexture.y = -grassNormalTexture.y;
 	float3 normal = normalize(
@@ -237,12 +195,8 @@ GBufferOutput PSMain(PSInput input)
 
 	float3 rockNormalTextureNear = SampleTriplanarNormal(TexIdNormal, sampler, materialPosition, tbn.N, triplanarScale);
 	float3 rockNormalTextureFar = SampleTriplanarNormal(TexIdNormal, sampler, input.worldPosition.xyz, tbn.N, triplanarScaleFar);
-	//rockNormalTextureNear = (rockNormalTextureNear + rockNormalTextureFar) / 2;
 	float3 rockNormalTexture = lerp(rockNormalTextureNear, rockNormalTextureFar, rockDistanceWeight);
 	normal = lerp(rockNormalTexture, normal, grassWeight);
-
-	//normal = BlendUDN(rockNormalTexture, normal * grassWeight);
-	//N = BlendUDN(N, UnpackNormal(detailN) * detailWeight);
 	normal = normalize(normal);
 
 #ifdef GRID_DEBUG_COLOR

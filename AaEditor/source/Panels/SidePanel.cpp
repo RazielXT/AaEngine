@@ -404,25 +404,40 @@ void SidePanel::draw(Camera& camera)
 
 			if (ImGui::CollapsingHeader("Camera follow"))
 			{
-				ImGui::Checkbox("Follow", &follow);
+				if (ImGui::Checkbox("Follow", &follow) && !follow)
+					camera.restoreYawPitchFromDirection();
 
 				if (follow)
 				{
 					if (auto* s = app.scene.GetComponent<ECS::WildlifeSystemComponent>(selectedEntity))
 						s->settings.bird.spookDistance = 0;
 
-					static bool closeup = false;
-					ImGui::Checkbox("Closeup", &closeup);
+					static bool heading = false;
+					ImGui::Checkbox("Heading", &heading);
 
 					const Vector3 p = t->transformation.position;
-					const Vector3 offset = closeup ? Vector3(0, 0.7f, 0.8f) : Vector3(0.6f, 2.2f, 0.6f);
-					//static Vector3 cam = p + offset;
-					static Vector3 prev = p;
-					static Vector3 heading(0, 0, 1);
-					if ((p - prev).LengthSquared() > 1e-6f) { heading = p - prev; heading.Normalize(); }
-					prev = p;
-					Vector3 cam = p + heading * -2.2f + Vector3(0, 0.6f, 0);
-					//if (mode == "Ground") cam = p + offset;
+					Vector3 cam{};
+
+					if (heading)
+					{
+						static Vector3 prev = p;
+						static Vector3 heading(0, 0, 1);
+						if ((p - prev).LengthSquared() > 1e-6f) { heading = p - prev; heading.Normalize(); }
+						prev = p;
+						cam = p + heading * -2.2f + Vector3(0, 0.6f, 0);
+					}
+					else
+					{
+						static Vector3 offset(0, 1, 0);
+						if (ImGui::DragFloat3("Direction", &offset.x, 0.01f, -1.0f, 1.0f))
+							offset.Normalize();
+
+						static float distance = 2.0f;
+						ImGui::DragFloat("Distance", &distance);
+
+						cam = p + offset * distance;
+					}
+
 					camera.setPosition(cam);
 					camera.lookAt(p);
 				}

@@ -30,11 +30,11 @@ namespace RenderObjectFlag
 	enum Value : RenderObjectFlags
 	{
 		NoShadow = 1,
-		NoCascade0 = NoShadow,
-		NoCascade1 = 1 << 1,
-		NoCascade2 = 1 << 2,
-		NoCascade3 = 1 << 3,
-		OnlyFirstCascade = NoCascade2 | NoCascade3,
+		NoShadowCascade0 = NoShadow,
+		NoShadowCascade1 = 1 << 1,
+		NoShadowCascade2 = 1 << 2,
+		NoShadowCascade3 = 1 << 3,
+		OnlyFirstCascade = NoShadowCascade2 | NoShadowCascade3,
 		NoVoxelization = 1 << 4,
 		Disabled = 1 << 5,
 		ShadowOnly = 1 << 6, // rendered only into shadow maps, can be toggled any time

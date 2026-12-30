@@ -134,7 +134,10 @@ std::unique_ptr<Creature> Birds::spawn(Vector3 position, const WildlifeContext& 
 	bird->entity = context.renderManager.create("Bird", transform, render, context.parent);
 
 	if (auto* entity = context.renderManager.getRenderEntity(bird->entity))
+	{
 		entity->setFlag(RenderObjectFlag::NoVoxelization);
+		entity->setFlag(RenderObjectFlag::NoShadowCascade3);
+	}
 
 	bird->clip = flying ? "flightMedium" : "idle";
 	ECS::AnimationComponent animation;

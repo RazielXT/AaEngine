@@ -4,11 +4,13 @@
 #include "WildlifeWorld.h"
 #include "../ECS/Scene.h"
 
+#include <DirectXCollision.h>
 #include <memory>
 #include <span>
 
 class AnimationSystem;
 class EntityRenderManager;
+class RenderWorld;
 struct GraphicsResources;
 struct ObjectTransformation;
 struct ID3D12Device;
@@ -44,6 +46,8 @@ struct WildlifeContext
 	Vector3 viewer;
 	ECS::Entity parent;
 	float deltaTime{};
+	UINT frameIndex{};
+	DirectX::BoundingFrustum viewerFrustum{};
 };
 
 class WildlifeSpecies
@@ -56,6 +60,9 @@ public:
 	// Returns null when the position is unsuitable.
 	virtual std::unique_ptr<Creature> spawn(Vector3 position, const WildlifeContext& context) = 0;
 	virtual void update(Creature& creature, const WildlifeContext& context) = 0;
+	virtual void syncRender(std::span<const std::unique_ptr<Creature>> creatures, const WildlifeContext& context) {}
+	virtual size_t getActiveCount(std::span<const std::unique_ptr<Creature>> creatures) const { return creatures.size(); }
+	virtual void clear(RenderWorld& renderWorld) {}
 
 protected:
 

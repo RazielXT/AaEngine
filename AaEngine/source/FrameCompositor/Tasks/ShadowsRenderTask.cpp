@@ -7,7 +7,7 @@ ShadowsRenderTask::ShadowsRenderTask(RenderProvider p, RenderWorld& w, ShadowMap
 	for (UINT i = 0; auto& cascade : cascades)
 	{
 		cascade.renderables = renderWorld.getRenderables(Order::Normal);
-		cascade.filterFlag = RenderObjectFlag::NoCascade0 << i;
+		cascade.filterFlag = RenderObjectFlag::NoShadowCascade0 << i;
 		cascade.viewId = RenderViewId(RenderViewId_ShadowCascade0 + i);
 		i++;
 	}

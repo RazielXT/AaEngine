@@ -79,7 +79,7 @@ void WildlifeSystem::setPlayerPosition(std::optional<Vector3> position)
 	playerPosition = position;
 }
 
-void WildlifeSystem::update(float deltaTime, Vector3 cameraPosition)
+void WildlifeSystem::update(float deltaTime, const Camera& camera, UINT frameIndex)
 {
 	// The settings component may have been moved to another entity in the editor.
 	if (!scene.HasComponent<ECS::WildlifeSystemComponent>(manager))
@@ -93,13 +93,15 @@ void WildlifeSystem::update(float deltaTime, Vector3 cameraPosition)
 	// Copied since creating creatures may move component storage.
 	const WildlifeSettings settings = component ? component->settings : WildlifeSettings{};
 
+	const auto cameraPosition = camera.getPosition();
+
 	std::array<Vector3, 2> threats{ cameraPosition };
 	size_t threatCount = 1;
 	if (playerPosition)
 		threats[threatCount++] = *playerPosition;
 
 	const WildlifeContext context{ scene, renderManager, animationSystem, world, settings,
-		{ threats.data(), threatCount }, cameraPosition, scene.IsAlive(manager) ? manager : ECS::Entity{}, deltaTime };
+		{ threats.data(), threatCount }, cameraPosition, scene.IsAlive(manager) ? manager : ECS::Entity{}, deltaTime, frameIndex, camera.prepareFrustum() };
 
 	// Drop creatures deleted by someone else.
 	for (auto& population : populations)
@@ -113,6 +115,8 @@ void WildlifeSystem::update(float deltaTime, Vector3 cameraPosition)
 
 		for (auto& creature : populations[i].creatures)
 			populations[i].species->update(*creature, context);
+
+		populations[i].species->syncRender(populations[i].creatures, context);
 	}
 }
 
@@ -254,6 +258,7 @@ void WildlifeSystem::clear()
 
 		population.creatures.clear();
 		population.spawnTimer = 0;
+		population.species->clear(renderManager.getRenderWorld());
 	}
 
 	spawners.clear();
@@ -262,4 +267,10 @@ void WildlifeSystem::clear()
 size_t WildlifeSystem::getCount(WildlifeType type) const
 {
 	return populations[size_t(type)].creatures.size();
+}
+
+size_t WildlifeSystem::getActiveCount(WildlifeType type) const
+{
+	const auto& population = populations[size_t(type)];
+	return population.species->getActiveCount(population.creatures);
 }

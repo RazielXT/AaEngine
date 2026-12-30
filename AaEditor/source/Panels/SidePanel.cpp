@@ -555,7 +555,7 @@ void SidePanel::draw(Camera& camera)
 				app.wildlifeSystem.createSpawner(type, camera.getPosition() + camera.getCameraDirection() * distance);
 			}
 			ImGui::SameLine();
-			ImGui::Text("%zu alive", app.wildlifeSystem.getCount(type));
+			ImGui::Text("%zu alive (%zu active)", app.wildlifeSystem.getCount(type), app.wildlifeSystem.getActiveCount(type));
 		}
 		ImGui::TextDisabled("Population settings are on the Wildlife entity.");
 	}

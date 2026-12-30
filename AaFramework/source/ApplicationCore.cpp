@@ -135,56 +135,17 @@ void ApplicationCore::renderFrame(Camera& camera)
 	params.frameIndex = renderSystem.core.frameIndex;
 	params.frameCounter++;
 
+	camera.updateMatrix();
 	waterSystem.update(camera.getPosition());
 	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
 	vegetationPhysics.beginFrame(camera.getPosition(), timeSinceLastFrame,
 		renderServices.get<Vegetation>() && renderServices.get<ProgressiveTerrain>(), physicsMgr);
 	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
-	wildlifeSystem.update(timeSinceLastFrame, camera.getPosition());
-	{ // TEMP-DEBUG
-		static ECS::Entity followed{};
-#pragma warning(suppress : 4996)
-		static const char* want = std::getenv("WL_DEBUG");
-		if (want)
-		{
-			for (auto e : scene.Entities())
-				if (auto* s = scene.GetComponent<ECS::WildlifeSystemComponent>(e))
-					s->settings.bird.spookDistance = 0;
-			const std::string mode = want;
-			if (!scene.IsAlive(followed))
-				for (auto e : scene.Entities())
-				{
-					auto* n = scene.GetComponent<ECS::NameComponent>(e);
-					auto* a = scene.GetComponent<ECS::AnimationComponent>(e);
-					if (n && ((mode == "Butterfly" && n->name == "Butterfly")
-						|| (mode == "Ground" && n->name == "Bird" && a && !a->clip.starts_with("flight") && a->clip != "takeoff" && a->clip != "landing")
-						|| (mode == "Flying" && n->name == "Bird" && a && a->clip.starts_with("flight"))))
-					{ followed = e; break; }
-				}
-			auto grounded = [](const std::string& c) { return !c.starts_with("flight") && c != "takeoff" && c != "landing"; };
-			if (auto* a = scene.GetComponent<ECS::AnimationComponent>(followed); a && (mode == "Flying" ? !a->clip.starts_with("flight") : mode == "Ground" && !grounded(a->clip)))
-				followed = {};
-			if (auto* t = scene.GetComponent<ECS::TransformComponent>(followed))
-			{
-				const Vector3 p = t->transformation.position;
-				const Vector3 offset = mode == "Butterfly" ? Vector3(0, 0.7f, 0.8f) : Vector3(0.6f, 2.2f, 0.6f);
-				static Vector3 cam = p + offset;
-				static Vector3 prev = p;
-				static Vector3 heading(0, 0, 1);
-				if ((p - prev).LengthSquared() > 1e-6f) { heading = p - prev; heading.Normalize(); }
-				prev = p;
-				if (mode == "Flying") cam = p + heading * 2.2f + Vector3(0, 0.6f, 0);
-				if (mode == "Ground") cam = p + offset;
-				camera.setPosition(cam);
-				camera.lookAt(p);
-			}
-		}
-	}
+	wildlifeSystem.update(timeSinceLastFrame, camera, renderSystem.core.frameIndex);
 
 	animationSystem.update(timeSinceLastFrame, renderSystem.core.frameIndex);
 	renderWorld.update();
 	instancing.update();
-	camera.updateMatrix();
 	shadowMap->update(renderSystem.core.frameIndex, camera);
 
 	sky.updateSkyParameters(params.sky, renderSystem.core.frameIndex);

@@ -3,9 +3,14 @@
 #include "Managers/EntityRenderManager.h"
 #include "Resources/GraphicsResources.h"
 #include "Resources/Model/VertexBufferModel.h"
+#include "Resources/Model/VertexBufferModelGarbageCollector.h"
+#include "Scene/RenderWorld.h"
 #include "Utils/Logger.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <directx/d3dx12.h>
 
 namespace
 {
@@ -50,11 +55,19 @@ namespace
 	}
 }
 
-void Butterflies::loadResources(GraphicsResources& resources, DirectX::ResourceUploadBatch& batch, ID3D12Device& device)
+Butterflies::~Butterflies()
 {
+	if (instanceBuffer)
+		VertexBufferModelGarbageCollector::Get().enqueue(instanceBuffer.Detach());
+}
+
+void Butterflies::loadResources(GraphicsResources& resources, DirectX::ResourceUploadBatch& batch, ID3D12Device& d)
+{
+	device = &d;
+
 	if (auto* created = resources.models.addLoadedModel("butterfly", "wildlife"))
 	{
-		createMesh(*created, device, batch);
+		createMesh(*created, d, batch);
 		model = created;
 	}
 
@@ -85,23 +98,18 @@ std::unique_ptr<Creature> Butterflies::spawn(Vector3 position, const WildlifeCon
 	butterfly->phase = { getRandomFloat(0, DirectX::XM_2PI), getRandomFloat(0, DirectX::XM_2PI), getRandomFloat(0, DirectX::XM_2PI) };
 	butterfly->position = butterfly->anchor + flightOffset(*butterfly, settings);
 
+	butterfly->flapPhase = getRandomFloat(0, DirectX::XM_2PI);
+	butterfly->flapSpeed = settings.flapSpeed * getRandomFloat(0.85f, 1.15f);
+	butterfly->variation = getRandomIndex();
+
 	ObjectTransformation transform;
 	transform.position = butterfly->position;
 	transform.orientation = Quaternion::CreateFromYawPitchRoll(butterfly->yaw, 0, 0);
 	transform.scale = Vector3(butterfly->wingspan);
+	butterfly->worldMatrix = transform.createWorldMatrix();
+	butterfly->previousWorldMatrix = butterfly->worldMatrix;
 
-	ECS::RenderComponent render;
-	render.model = model;
-	render.material = material;
-	butterfly->entity = context.renderManager.create("Butterfly", transform, render, context.parent);
-
-	if (auto* entity = context.renderManager.getRenderEntity(butterfly->entity))
-	{
-		entity->setFlag(RenderObjectFlag::NoVoxelization);
-		entity->Material().setParam("FlapPhase", getRandomFloat(0, DirectX::XM_2PI));
-		entity->Material().setParam("FlapSpeed", settings.flapSpeed * getRandomFloat(0.85f, 1.15f));
-		entity->Material().setParam("Variation", getRandomIndex());
-	}
+	butterfly->entity = context.renderManager.create("Butterfly", transform, context.parent);
 
 	return butterfly;
 }
@@ -144,6 +152,15 @@ void Butterflies::update(Creature& creature, const WildlifeContext& context)
 {
 	auto& butterfly = static_cast<Butterfly&>(creature);
 	const auto& settings = context.settings.butterfly;
+
+	// Fast proximity + orbit-bounded frustum cull; skip simulation and GPU upload when unseen.
+	constexpr float CloseProximityDistance = 4.0f;
+	const float cullRadius = settings.orbitRadius * 2.0f + butterfly.wingspan + 0.5f;
+	const bool isClose = Vector3::DistanceSquared(butterfly.anchor, context.viewer) <= CloseProximityDistance * CloseProximityDistance;
+	butterfly.visible = isClose	|| context.viewerFrustum.Intersects(DirectX::BoundingSphere(butterfly.anchor, cullRadius));
+	if (!butterfly.visible)
+		return;
+
 	const float dt = context.deltaTime;
 
 	butterfly.time += dt;
@@ -174,5 +191,123 @@ void Butterflies::update(Creature& creature, const WildlifeContext& context)
 	transform.position = butterfly.position;
 	transform.orientation = Quaternion::CreateFromYawPitchRoll(butterfly.yaw, 0.35f, 0);
 	transform.scale = Vector3(butterfly.wingspan);
-	applyTransform(butterfly, transform, context);
+
+	butterfly.previousWorldMatrix = butterfly.worldMatrix;
+	butterfly.worldMatrix = transform.createWorldMatrix();
+
+	if (auto* component = context.scene.GetComponent<ECS::TransformComponent>(butterfly.entity))
+		component->transformation = transform;
+}
+
+void Butterflies::ensureInstanceBuffer(size_t count)
+{
+	if (!device || count <= instanceCapacity)
+		return;
+
+	static_assert(sizeof(InstanceData) == 144);
+
+	if (instanceBuffer)
+		VertexBufferModelGarbageCollector::Get().enqueue(instanceBuffer.Detach());
+
+	size_t newCapacity = std::max<size_t>(64, instanceCapacity);
+	while (newCapacity < count)
+		newCapacity *= 2;
+
+	constexpr UINT alignment = D3D12_CONSTANT_BUFFER_DATA_PLACEMENT_ALIGNMENT;
+	const UINT bytes = static_cast<UINT>(newCapacity * sizeof(InstanceData));
+	frameRegionSize = (bytes + alignment - 1) & ~(alignment - 1);
+
+	auto heap = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_UPLOAD);
+	auto desc = CD3DX12_RESOURCE_DESC::Buffer(UINT64(frameRegionSize) * FrameCount);
+	device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &desc, D3D12_RESOURCE_STATE_GENERIC_READ, nullptr, IID_PPV_ARGS(&instanceBuffer));
+	instanceBuffer->SetName(L"ButterflyInstances");
+
+	D3D12_RANGE readRange{};
+	instanceBuffer->Map(0, &readRange, reinterpret_cast<void**>(&mappedInstances));
+	instanceCapacity = newCapacity;
+}
+
+size_t Butterflies::getActiveCount(std::span<const std::unique_ptr<Creature>> creatures) const
+{
+	size_t active = 0;
+	for (const auto& creature : creatures)
+		if (static_cast<const Butterfly&>(*creature).visible)
+			active++;
+	return active;
+}
+
+void Butterflies::syncRender(std::span<const std::unique_ptr<Creature>> creatures, const WildlifeContext& context)
+{
+	if (!model || !material || !device)
+		return;
+
+	const size_t visibleCount = getActiveCount(creatures);
+
+	if (visibleCount == 0)
+	{
+		if (batchEntity)
+		{
+			batchEntity->geometry.instanceCount = 0;
+			batchEntity->setFlag(RenderObjectFlag::Disabled);
+		}
+		return;
+	}
+
+	ensureInstanceBuffer(visibleCount);
+
+	if (!batchEntity)
+	{
+		batchEntity = context.renderManager.getRenderWorld().createEntity();
+		batchEntity->material = material;
+		batchEntity->geometry.fromInstancedModel(*model, 0, instanceBuffer->GetGPUVirtualAddress());
+		batchEntity->setFlag(RenderObjectFlag::NoVoxelization);
+	}
+
+	const UINT frameOffset = context.frameIndex * frameRegionSize;
+	auto* out = reinterpret_cast<InstanceData*>(mappedInstances + frameOffset);
+
+	BoundingBox mergedBounds;
+	UINT written = 0;
+	for (const auto& creature : creatures)
+	{
+		const auto& butterfly = static_cast<const Butterfly&>(*creature);
+		if (!butterfly.visible)
+			continue;
+
+		XMStoreFloat4x4(&out[written].worldMatrix, XMMatrixTranspose(butterfly.worldMatrix));
+		XMStoreFloat4x4(&out[written].previousWorldMatrix, XMMatrixTranspose(butterfly.previousWorldMatrix));
+		out[written].flapPhase = butterfly.flapPhase;
+		out[written].flapSpeed = butterfly.flapSpeed;
+		out[written].variation = butterfly.variation;
+		out[written].padding = 0.0f;
+
+		BoundingBox instanceBounds;
+		model->bbox.Transform(instanceBounds, butterfly.worldMatrix);
+		if (written == 0)
+			mergedBounds = instanceBounds;
+		else
+			BoundingBox::CreateMerged(mergedBounds, mergedBounds, instanceBounds);
+
+		written++;
+	}
+
+	batchEntity->geometry.geometryCustomBuffer = instanceBuffer->GetGPUVirtualAddress() + frameOffset;
+	batchEntity->geometry.instanceCount = written;
+	batchEntity->clearFlag(RenderObjectFlag::Disabled);
+
+	batchEntity->setPosition(mergedBounds.Center);
+	batchEntity->setOrientation(Quaternion::Identity);
+	batchEntity->setScale(Vector3::One);
+	mergedBounds.Center = {};
+	batchEntity->setBoundingBox(mergedBounds);
+	batchEntity->updateWorldMatrix();
+}
+
+void Butterflies::clear(RenderWorld& renderWorld)
+{
+	if (batchEntity)
+	{
+		renderWorld.removeEntity(batchEntity);
+		batchEntity = nullptr;
+	}
 }

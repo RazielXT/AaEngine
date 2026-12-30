@@ -11,6 +11,7 @@
 
 class PhysicsManager;
 class WaterSystem;
+class Camera;
 
 // Owns wildlife lifetime: keeps populations around the camera and at placed spawners.
 // Species specific behaviour lives in the WildlifeSpecies implementations.
@@ -29,11 +30,12 @@ public:
 
 	// Additional position that startles animals, besides the camera.
 	void setPlayerPosition(std::optional<Vector3> position);
-	void update(float deltaTime, Vector3 cameraPosition);
+	void update(float deltaTime, const Camera& camera, UINT frameIndex = 0);
 	// Destroys all creatures; call before the scene or its models are released.
 	void clear();
 
 	size_t getCount(WildlifeType type) const;
+	size_t getActiveCount(WildlifeType type) const;
 
 	// Relative population at a world position (0 - 1), meant for biome rules. Uniform when unset.
 	std::function<float(WildlifeType, const Vector3&)> densityProvider;

@@ -391,6 +391,98 @@ void SidePanel::draw(Camera& camera)
 			}
 		}
 
+		if (auto* t = app.scene.GetComponent<ECS::TransformComponent>(selectedEntity))
+		{
+			static bool follow = false;
+			static auto lastEntity = selectedEntity;
+
+			if (lastEntity != selectedEntity)
+			{
+				follow = false;
+				lastEntity = selectedEntity;
+			}
+
+			if (ImGui::CollapsingHeader("Camera follow"))
+			{
+				ImGui::Checkbox("Follow", &follow);
+
+				if (follow)
+				{
+					if (auto* s = app.scene.GetComponent<ECS::WildlifeSystemComponent>(selectedEntity))
+						s->settings.bird.spookDistance = 0;
+
+					static bool closeup = false;
+					ImGui::Checkbox("Closeup", &closeup);
+
+					const Vector3 p = t->transformation.position;
+					const Vector3 offset = closeup ? Vector3(0, 0.7f, 0.8f) : Vector3(0.6f, 2.2f, 0.6f);
+					//static Vector3 cam = p + offset;
+					static Vector3 prev = p;
+					static Vector3 heading(0, 0, 1);
+					if ((p - prev).LengthSquared() > 1e-6f) { heading = p - prev; heading.Normalize(); }
+					prev = p;
+					Vector3 cam = p + heading * -2.2f + Vector3(0, 0.6f, 0);
+					//if (mode == "Ground") cam = p + offset;
+					camera.setPosition(cam);
+					camera.lookAt(p);
+				}
+			}
+		}
+
+		if (auto* wildlife = app.scene.GetComponent<ECS::WildlifeSystemComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Wildlife System Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				auto populationEdit = [](WildlifeSpawnSettings& rules)
+				{
+					ImGui::Checkbox("Spawn around camera", &rules.enabled);
+					ImGui::DragInt("Max count", &rules.maxCount, 0.2f, 0, 500);
+					ImGui::DragFloatRange2("Spawn distance", &rules.minSpawnDistance, &rules.maxSpawnDistance, 0.5f, 0.0f, 500.0f);
+					ImGui::DragFloat("Despawn distance", &rules.despawnDistance, 0.5f, 1.0f, 600.0f);
+					ImGui::DragFloat("Spawn interval", &rules.spawnInterval, 0.01f, 0.0f, 30.0f);
+				};
+
+				auto& butterfly = wildlife->settings.butterfly;
+				ImGui::PushID("Butterfly");
+				ImGui::SeparatorText("Butterfly");
+				populationEdit(butterfly.spawn);
+				ImGui::DragFloatRange2("Wingspan", &butterfly.minWingspan, &butterfly.maxWingspan, 0.005f, 0.02f, 2.0f);
+				ImGui::DragFloatRange2("Height above ground", &butterfly.minHeight, &butterfly.maxHeight, 0.05f, 0.1f, 10.0f);
+				ImGui::DragFloat("Orbit radius", &butterfly.orbitRadius, 0.02f, 0.0f, 10.0f);
+				ImGui::PopID();
+
+				auto& bird = wildlife->settings.bird;
+				ImGui::PushID("Bird");
+				ImGui::SeparatorText("Bird");
+				populationEdit(bird.spawn);
+				ImGui::DragFloat("Scale", &bird.scale, 0.005f, 0.01f, 5.0f);
+				ImGui::SliderFloat("Flying spawn chance", &bird.flyingSpawnChance, 0.0f, 1.0f);
+				ImGui::DragFloatRange2("Flight height", &bird.minFlightHeight, &bird.maxFlightHeight, 0.2f, 2.0f, 200.0f);
+				ImGui::SliderFloat("Landing chance", &bird.landChance, 0.0f, 1.0f);
+				ImGui::DragFloatRange2("Ground time", &bird.minGroundTime, &bird.maxGroundTime, 0.5f, 1.0f, 300.0f);
+				ImGui::DragFloat("Spook distance", &bird.spookDistance, 0.1f, 0.0f, 100.0f);
+				ImGui::PopID();
+
+				if (ImGui::Button("Remove Wildlife System Component"))
+					app.scene.RemoveComponent<ECS::WildlifeSystemComponent>(selectedEntity);
+			}
+		}
+
+		if (auto* spawner = app.scene.GetComponent<ECS::WildlifeSpawnerComponent>(selectedEntity))
+		{
+			if (ImGui::CollapsingHeader("Wildlife Spawner Component", ImGuiTreeNodeFlags_DefaultOpen))
+			{
+				int type = static_cast<int>(spawner->type);
+				if (ImGui::Combo("Species", &type, WildlifeTypeNames, static_cast<int>(std::size(WildlifeTypeNames))))
+					spawner->type = static_cast<WildlifeType>(type);
+				ImGui::DragInt("Count", &spawner->count, 0.1f, 0, 200);
+				ImGui::DragFloat("Radius", &spawner->radius, 0.1f, 0.0f, 200.0f);
+
+				if (ImGui::Button("Remove Wildlife Spawner Component"))
+					app.scene.RemoveComponent<ECS::WildlifeSpawnerComponent>(selectedEntity);
+			}
+		}
+
 		auto componentExists = [this]<typename T>()
 		{
 			for (ECS::Entity entity : app.scene.Entities())
@@ -405,12 +497,20 @@ void SidePanel::draw(Camera& camera)
 		const bool canAddInstancing = !componentExists.operator()<ECS::InstancingComponent>();
 		const bool canAddRigidBody = !app.scene.HasComponent<ECS::RigidBodyComponent>(selectedEntity);
 		const bool canAddCollider = !app.scene.HasComponent<ECS::ColliderComponent>(selectedEntity);
+		const bool canAddWildlifeSystem = !componentExists.operator()<ECS::WildlifeSystemComponent>();
+		const bool canAddSpawner = !app.scene.HasComponent<ECS::WildlifeSpawnerComponent>(selectedEntity)
+			&& !app.scene.HasComponent<ECS::WildlifeSystemComponent>(selectedEntity);
 		const auto* renderComponent = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity);
 		const bool canAddAnimation = !app.scene.HasComponent<ECS::AnimationComponent>(selectedEntity)
 			&& renderComponent && renderComponent->model && renderComponent->model->skinning;
-		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider || canAddAnimation)
+		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider || canAddAnimation
+			|| canAddWildlifeSystem || canAddSpawner)
 			&& ImGui::CollapsingHeader("Add Component"))
 		{
+			if (canAddWildlifeSystem && ImGui::Button("Wildlife System Component"))
+				app.scene.AddComponent(selectedEntity, ECS::WildlifeSystemComponent{});
+			if (canAddSpawner && ImGui::Button("Wildlife Spawner Component"))
+				app.scene.AddComponent(selectedEntity, ECS::WildlifeSpawnerComponent{});
 			if (canAddRigidBody && ImGui::Button("Rigid Body Component"))
 				app.scene.AddComponent(selectedEntity, ECS::RigidBodyComponent{});
 			if (canAddCollider && ImGui::Button("Collider Component"))
@@ -441,6 +541,23 @@ void SidePanel::draw(Camera& camera)
 				app.scene.AddComponent(selectedEntity, animation);
 			}
 		}
+	}
+
+	if (ImGui::CollapsingHeader("Wildlife"))
+	{
+		for (int i = 0; i < static_cast<int>(WildlifeType::Count); i++)
+		{
+			const auto type = static_cast<WildlifeType>(i);
+			const std::string label = std::string("Place ") + WildlifeTypeNames[i] + " spawner";
+			if (ImGui::Button(label.c_str()))
+			{
+				const float distance = type == WildlifeType::Bird ? 15.0f : 6.0f;
+				app.wildlifeSystem.createSpawner(type, camera.getPosition() + camera.getCameraDirection() * distance);
+			}
+			ImGui::SameLine();
+			ImGui::Text("%zu alive", app.wildlifeSystem.getCount(type));
+		}
+		ImGui::TextDisabled("Population settings are on the Wildlife entity.");
 	}
 
 	if (ImGui::CollapsingHeader("Defines"))

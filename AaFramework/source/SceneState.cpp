@@ -213,6 +213,22 @@ bool SceneState::save(const std::string& path, ApplicationCore& app, const Camer
 		}
 	}
 
+	for (ECS::Entity entity : app.scene.Entities())
+	{
+		const auto* spawner = app.scene.GetComponent<ECS::WildlifeSpawnerComponent>(entity);
+		const auto* transform = app.scene.GetComponent<ECS::TransformComponent>(entity);
+		if (!spawner || !transform)
+			continue;
+
+		auto node = root.append_child("WildlifeSpawner");
+		writeTransform(node, transform->transformation);
+		if (const auto* name = app.scene.GetComponent<ECS::NameComponent>(entity))
+			node.append_attribute("name") = name->name.c_str();
+		node.append_attribute("species") = WildlifeTypeNames[static_cast<size_t>(spawner->type)];
+		node.append_attribute("count") = spawner->count;
+		node.append_attribute("radius") = spawner->radius;
+	}
+
 	const auto parentPath = std::filesystem::path(path).parent_path();
 	if (!parentPath.empty())
 		std::filesystem::create_directories(parentPath);
@@ -245,6 +261,35 @@ bool SceneState::load(const std::string& path, ApplicationCore& app, Camera& cam
 
 	for (ECS::Entity assetRoot : rootAssets(app.scene))
 		destroyTree(app.scene, assetRoot);
+
+	std::vector<ECS::Entity> oldSpawners;
+	for (ECS::Entity entity : app.scene.Entities())
+		if (app.scene.HasComponent<ECS::WildlifeSpawnerComponent>(entity))
+			oldSpawners.push_back(entity);
+	for (ECS::Entity entity : oldSpawners)
+		app.scene.DestroyEntity(entity);
+
+	for (const auto& node : root.children("WildlifeSpawner"))
+	{
+		const std::string_view species = node.attribute("species").as_string();
+		const auto found = std::find(std::begin(WildlifeTypeNames), std::end(WildlifeTypeNames), species);
+		if (found == std::end(WildlifeTypeNames))
+		{
+			Logger::logWarning("Scene state has unknown wildlife species " + std::string(species));
+			continue;
+		}
+
+		const auto type = static_cast<WildlifeType>(found - std::begin(WildlifeTypeNames));
+		const auto entity = app.wildlifeSystem.createSpawner(type, readVector(node, "Position"));
+
+		if (auto* spawner = app.scene.GetComponent<ECS::WildlifeSpawnerComponent>(entity))
+		{
+			spawner->count = node.attribute("count").as_int(spawner->count);
+			spawner->radius = node.attribute("radius").as_float(spawner->radius);
+		}
+		if (auto* name = app.scene.GetComponent<ECS::NameComponent>(entity); name && node.attribute("name"))
+			name->name = node.attribute("name").as_string();
+	}
 
 	app.renderSystem.core.WaitForAllFrames();
 	DirectX::ResourceUploadBatch batch(app.renderSystem.core.device);

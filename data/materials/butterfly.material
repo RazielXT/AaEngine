@@ -1,0 +1,34 @@
+material Butterfly
+{
+	vertex_shader
+	{
+		file wildlife/butterfly.hlsl
+		entry VSMain
+		profile vs_6_6
+	}
+
+	pixel_shader
+	{
+		file wildlife/butterfly.hlsl
+		entry PSMain
+		profile ps_6_6
+	}
+
+	texture Diffuse
+	{
+		file butterfly.dds
+	}
+
+	default_params
+	{
+		color MaterialColor 1 1 1
+		float FlapPhase 0
+		float FlapSpeed 24
+	}
+
+	culling none
+
+	technique Depth skip
+	technique Voxelize skip
+	technique EntityId skip
+}

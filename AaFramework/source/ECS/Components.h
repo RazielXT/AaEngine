@@ -2,6 +2,7 @@
 
 #include "ComponentStorage.h"
 #include "Scene/RenderWorld.h"
+#include "../Wildlife/WildlifeSettings.h"
 
 #include <string>
 #include <vector>
@@ -122,6 +123,20 @@ namespace ECS
 		bool loop = true;
 		float speed = 1.0f;
 		float crossFadeDuration = 0.25f;
+	};
+
+	// Scene-wide wildlife population around the camera.
+	struct WildlifeSystemComponent
+	{
+		WildlifeSettings settings;
+	};
+
+	// Keeps placed wildlife around the entity while the camera is in species range.
+	struct WildlifeSpawnerComponent
+	{
+		WildlifeType type = WildlifeType::Butterfly;
+		int count = 8;
+		float radius = 5.0f;
 	};
 
 	enum class RenderBindingOwnership

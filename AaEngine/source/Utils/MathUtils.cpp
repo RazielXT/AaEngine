@@ -25,6 +25,20 @@ float getRandomFloat01()
 	return getRandomFloat(0.0f, 1.0f);
 }
 
+UINT getRandomIndex(UINT min, UINT max)
+{
+	static std::random_device rd;
+	static std::mt19937 gen(rd());
+	std::uniform_int_distribution<> dis(min, max);
+
+	return static_cast<UINT>(dis(gen));
+}
+
+UINT getRandomIndex()
+{
+	return getRandomIndex(0, INT_MAX);
+}
+
 Quaternion getRandomQuaternion()
 {
 	float u1 = getRandomFloat01();

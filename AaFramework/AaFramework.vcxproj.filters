@@ -29,6 +29,9 @@
     <Filter Include="Source Files\Utils">
       <UniqueIdentifier>{74d6cf74-63f8-4e77-8354-e84b08c792fa}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Source Files\Wildlife">
+      <UniqueIdentifier>{b7c2a1d4-5e93-4f0a-9c81-2d6f4a8e13b5}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="source\CameraHandler.cpp">
@@ -121,6 +124,36 @@
     <ClCompile Include="source\Utils\InitWorkingDirectory.cpp">
       <Filter>Source Files\Utils</Filter>
     </ClCompile>
+    <ClCompile Include="source\Wildlife\Birds.cpp">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Wildlife\Butterflies.cpp">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Wildlife\WildlifeSystem.cpp">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClCompile>
+    <ClCompile Include="source\Wildlife\WildlifeWorld.cpp">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClCompile>
+    <ClInclude Include="source\Wildlife\Birds.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Wildlife\Butterflies.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Wildlife\WildlifeSettings.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Wildlife\WildlifeSpecies.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Wildlife\WildlifeSystem.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
+    <ClInclude Include="source\Wildlife\WildlifeWorld.h">
+      <Filter>Source Files\Wildlife</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="source\CameraHandler.h">

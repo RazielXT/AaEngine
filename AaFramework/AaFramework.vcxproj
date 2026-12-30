@@ -112,6 +112,10 @@
     <ClCompile Include="source\SceneState.cpp" />
     <ClCompile Include="source\PrefabLoader.cpp" />
     <ClCompile Include="source\Utils\InitWorkingDirectory.cpp" />
+    <ClCompile Include="source\Wildlife\Birds.cpp" />
+    <ClCompile Include="source\Wildlife\Butterflies.cpp" />
+    <ClCompile Include="source\Wildlife\WildlifeSystem.cpp" />
+    <ClCompile Include="source\Wildlife\WildlifeWorld.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="source\CameraHandler.h" />
@@ -129,6 +133,12 @@
     <ClInclude Include="source\Managers\AnimationSystem.h" />
     <ClInclude Include="source\Managers\RenderFacilitySystems.h" />
     <ClInclude Include="source\Managers\WaterSystem.h" />
+    <ClInclude Include="source\Wildlife\Birds.h" />
+    <ClInclude Include="source\Wildlife\Butterflies.h" />
+    <ClInclude Include="source\Wildlife\WildlifeSettings.h" />
+    <ClInclude Include="source\Wildlife\WildlifeSpecies.h" />
+    <ClInclude Include="source\Wildlife\WildlifeSystem.h" />
+    <ClInclude Include="source\Wildlife\WildlifeWorld.h" />
     <ClInclude Include="source\Objects\MovableBody.h" />
     <ClInclude Include="source\Objects\BodyVisual\BodyPoseDriver.h" />
     <ClInclude Include="source\Objects\BodyVisual\BodyRig.h" />

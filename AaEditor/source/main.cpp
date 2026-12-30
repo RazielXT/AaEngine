@@ -116,6 +116,13 @@ public:
 				if (playerBody && playerVisual)
 					playerVisual->update(timeSinceLastFrame, *playerBody, walkCamera && !walkCamera->thirdPerson);
 
+				std::optional<Vector3> playerPosition;
+				if (playerBody)
+					playerPosition = playerBody->getPosition();
+				else if (motorcycle)
+					playerPosition = motorcycle->getPosition();
+				app.wildlifeSystem.setPlayerPosition(playerPosition);
+
 				app.renderFrame(camera);
 
 				editorUi.render(camera);

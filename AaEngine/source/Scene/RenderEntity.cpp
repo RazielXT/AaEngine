@@ -17,6 +17,7 @@ RenderEntity::RenderEntity(RenderObjectsStorage& r, RenderEntity& source) : Rend
 
 RenderEntity::~RenderEntity()
 {
+	delete materialOverride;
 }
 
 EntityMaterialInterface RenderEntity::Material()

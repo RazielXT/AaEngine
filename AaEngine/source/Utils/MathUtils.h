@@ -79,6 +79,9 @@ float getRandomAngleInRadians();
 float getRandomFloat(float min, float max);
 float getRandomFloat01();
 
+UINT getRandomIndex();
+UINT getRandomIndex(UINT min, UINT max);
+
 template <typename T>
 constexpr T constexpr_pow(T base, int exp)
 {

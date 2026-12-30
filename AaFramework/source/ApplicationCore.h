@@ -22,6 +22,7 @@
 #include "Managers/AnimationSystem.h"
 #include "Managers/RenderFacilitySystems.h"
 #include "Managers/WaterSystem.h"
+#include "Wildlife/WildlifeSystem.h"
 #include "SceneState.h"
 
 #include <memory>
@@ -84,6 +85,7 @@ public:
 	GrassSystem grassSystem;
 	InstancingSystem instancingSystem;
 	WaterSystem waterSystem;
+	WildlifeSystem wildlifeSystem;
 	FrameParameters params;
 	TerrainPhysics terrainPhysics;
 	VegetationPhysics vegetationPhysics;

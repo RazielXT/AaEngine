@@ -17,7 +17,7 @@ namespace
 	AssetLoader::Result loadGltf(const std::string& path, AssetLoader::Ctx& ctx)
 	{
 		SceneCollection::LoadCtx loadContext = {
-			ctx.batch, ctx.renderWorld, ctx.renderSystem, ctx.resources, ctx.placement
+			ctx.batch, *ctx.renderSystem.core.device, ctx.placement
 		};
 		const auto resource = GltfLoader::load(path, loadContext);
 
@@ -37,15 +37,14 @@ namespace
 				Logger::logWarning("Failed to load glTF material " + source.materialName);
 				continue;
 			}
-			auto model = ctx.resources.models.getModel(source.mesh.name, ctx.batch, { resource.path });
-			if (!model)
+			if (!source.mesh.model)
 			{
 				Logger::logWarning("Failed to load glTF mesh " + source.mesh.name);
 				continue;
 			}
 
 			ECS::RenderComponent render;
-			render.model = model;
+			render.model = source.mesh.model;
 			render.material = material;
 			render.properties.order = material->IsTransparent() ? Order::Transparent : Order::Normal;
 

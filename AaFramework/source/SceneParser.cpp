@@ -272,7 +272,7 @@ void loadEntity(const xml_node& entityElement, SceneNode* node, bool visible)
 			break;
 		}
 
-		const auto& model = models[index];
+		const auto& model = models[index].model;
 		auto materialName = GetStringAttribute(element, "materialName");
 		auto material = ctx->resources.materials.getMaterial(materialName, ctx->batch);
 

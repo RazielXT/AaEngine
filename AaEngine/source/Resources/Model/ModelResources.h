@@ -25,7 +25,13 @@ public:
 	VertexBufferModel* addLoadedModel(const std::string& name, const std::string& group);
 	void addLoadedModel(const std::string& name, VertexBufferModel*, const std::string& group);
 
-	using ModelBatch = std::vector<VertexBufferModel*>;
+	struct ModelInfo
+	{
+		VertexBufferModel* model;
+		std::string name;
+		std::string material;
+	};
+	using ModelBatch = std::vector<ModelInfo>;
 	ModelBatch getModelBatch(const std::string& filename, ResourceUploadBatch& batch, const ModelLoadContext& ctx);
 
 	void clear();

@@ -5,5 +5,5 @@
 
 namespace SceneSnapshotLoader
 {
-	void load(const SceneSnapshot& snapshot, SceneCollection::LoadCtx ctx);
+	void load(const SceneSnapshot& snapshot, SceneCollection::LoadCtx ctx, RenderWorld& renderWorld, GraphicsResources& resources);
 };

@@ -2,12 +2,12 @@
 #include "Resources/GraphicsResources.h"
 #include "Scene/RenderWorld.h"
 
-void SceneCollection::loadResource(const ResourceData& data, LoadCtx ctx)
+void SceneCollection::loadResource(const ResourceData& data, LoadCtx ctx, RenderWorld& renderWorld, GraphicsResources& resources)
 {
 	for (const auto& e : data.entities)
 	{
-		auto material = ctx.resources.materials.getMaterial(e.materialName, ctx.batch);
-		auto model = ctx.resources.models.getModel(e.mesh.name, ctx.batch, { data.path });
+		auto material = resources.materials.getMaterial(e.materialName, ctx.batch);
+		auto model = resources.models.getModel(e.mesh.name, ctx.batch, { data.path });
 
 		EntityCreateProperties props;
 		props.groupId = 0;
@@ -16,15 +16,15 @@ void SceneCollection::loadResource(const ResourceData& data, LoadCtx ctx)
 		if (material->IsTransparent())
 			props.order = Order::Transparent;
 
-		auto ent = ctx.renderWorld.createEntity(e.tr, *model, props);
+		auto ent = renderWorld.createEntity(e.tr, *model, props);
 		ent->material = material;
 	}
 }
 
-void SceneCollection::loadResources(const std::vector<ResourceData>& data, LoadCtx ctx)
+void SceneCollection::loadResources(const std::vector<ResourceData>& data, LoadCtx ctx, RenderWorld& renderWorld, GraphicsResources& resources)
 {
 	for (const auto& r : data)
 	{
-		loadResource(r, ctx);
+		loadResource(r, ctx, renderWorld, resources);
 	}
 }

@@ -75,16 +75,27 @@ namespace SkeletalAnimation
 			}
 		}
 
-		std::vector<Matrix> model(count);
-		asset.inverseBindMatrices.resize(count);
-		for (uint32_t i = 0; i < count; i++)
+		if (asset.inverseBindMatrices.size() == count)
 		{
-			const auto& bone = asset.bones[i];
-			model[i] = bone.bind.toMatrix();
-			if (bone.parentIndex >= 0)
-				model[i] *= model[bone.parentIndex];
+			std::vector<Matrix> sortedInverseBind;
+			sortedInverseBind.reserve(count);
+			for (auto index : order)
+				sortedInverseBind.push_back(asset.inverseBindMatrices[index]);
+			asset.inverseBindMatrices = std::move(sortedInverseBind);
+		}
+		else
+		{
+			std::vector<Matrix> model(count);
+			asset.inverseBindMatrices.resize(count);
+			for (uint32_t i = 0; i < count; i++)
+			{
+				const auto& bone = asset.bones[i];
+				model[i] = bone.bind.toMatrix();
+				if (bone.parentIndex >= 0)
+					model[i] *= model[bone.parentIndex];
 
-			asset.inverseBindMatrices[i] = model[i].Invert();
+				asset.inverseBindMatrices[i] = model[i].Invert();
+			}
 		}
 
 		return true;

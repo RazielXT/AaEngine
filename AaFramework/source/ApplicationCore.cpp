@@ -300,42 +300,32 @@ void ApplicationCore::loadScene()
 		*/
 		{
 			VegetationMeshLod pineLod;
-			BoundingBox pineBounds{};
+			BoundingBox pineBounds{ {}, { 0.1f, 0.1f, 0.1f } };
 			{
-				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine.gltf",
-					{ batch, renderWorld, renderSystem, resources });
-				if (pine.entities.size() < 2)
-				{
-					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
-					throw std::runtime_error("Could not load vegetation test pine");
-				}
+				auto pine = resources.models.getModelBatch("pine.gltf", batch, { "meshes\\trees\\" });
 
-				bool firstPart = true;
-				for (const auto& source : pine.entities)
+				for (const auto& source : pine)
 				{
-					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
-					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
-					if (!model || !material)
+					auto* material = resources.materials.getMaterial(source.material.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
+					if (!source.model || !material)
 					{
-						Logger::logError("Vegetation test oak has an invalid mesh or material: " + source.materialName);
+						Logger::logError("Vegetation test oak has an invalid mesh or material: " + source.material);
 						continue;
 					}
-					pineLod.parts.push_back({ model, material, source.tr });
+					ObjectTransformation tr;
+					tr.scale *= 40;
+					pineLod.parts.push_back({ source.model, material, tr });
+
 					BoundingBox bounds;
-					model->bbox.Transform(bounds, source.tr.createWorldMatrix());
-					if (firstPart)
-						pineBounds = bounds;
-					else
-						BoundingBox::CreateMerged(pineBounds, pineBounds, bounds);
-					firstPart = false;
+					source.model->bbox.Transform(bounds, tr.createWorldMatrix());
+					BoundingBox::CreateMerged(pineBounds, pineBounds, bounds);
 				}
 			}
 
 			VegetationMeshLod pineLod1;
 			pineLod1.fromDistance = 30.f;
 			{
-				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod1.gltf",
-					{ batch, renderWorld, renderSystem, resources });
+				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod1.gltf", { batch, *renderSystem.core.device });
 				if (pine.entities.size() < 2)
 				{
 					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
@@ -345,7 +335,7 @@ void ApplicationCore::loadScene()
 				bool firstPart = true;
 				for (const auto& source : pine.entities)
 				{
-					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
+					auto* model = source.mesh.model;
 					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
 					if (!model || !material)
 					{
@@ -366,8 +356,7 @@ void ApplicationCore::loadScene()
 			VegetationMeshLod pineLod2;
 			pineLod2.fromDistance = 80.f;
 			{
-				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod2.gltf",
-					{ batch, renderWorld, renderSystem, resources });
+				auto pine = GltfLoader::load(SCENE_DIRECTORY + "meshes\\trees\\pine_lod2.gltf", { batch, *renderSystem.core.device });
 				if (pine.entities.size() < 2)
 				{
 					Logger::logError("Vegetation test pine must contain trunk and leaf meshes");
@@ -377,7 +366,7 @@ void ApplicationCore::loadScene()
 				bool firstPart = true;
 				for (const auto& source : pine.entities)
 				{
-					auto* model = resources.models.getModel(source.mesh.name, batch, { pine.path });
+					auto* model = source.mesh.model;
 					auto* material = resources.materials.getMaterial(source.materialName.ends_with("bark") ? "Pine_VegetationTreeTrunk" : "Pine_VegetationTreeLeaves", batch);
 					if (!model || !material)
 					{
@@ -454,7 +443,7 @@ void ApplicationCore::loadScene()
 		grassSystem.attach("Grass", environment);
 		wildlifeSystem.loadResources(resources, batch, *renderSystem.core.device);
 		wildlifeSystem.attach("Wildlife", environment);
-		initializeSplineConstructionPreview(batch);
+		//initializeSplineConstructionPreview(batch);
 	}
 	terrain.postUpdateCallback = [this](ID3D12GraphicsCommandList* commandList, ProgressiveTerrain& terrain)
 	{

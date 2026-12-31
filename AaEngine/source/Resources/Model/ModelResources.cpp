@@ -6,6 +6,7 @@
 #include <memory>
 #include "Resources/Model/BinaryModelLoader.h"
 #include <filesystem>
+#include "GltfLoader.h"
 
 static ModelResources* instance = nullptr;
 const std::string CoreGroup = "meshes/core";
@@ -31,8 +32,8 @@ ModelResources::~ModelResources()
 	for (auto it = groups.begin(); it != groups.end(); it++)
 	{
 		for (auto& m : it->models)
-			for (auto& ptr : m.second)
-				delete ptr;
+			for (auto& info : m.second)
+				delete info.model;
 	}
 
 	instance = nullptr;
@@ -43,7 +44,7 @@ VertexBufferModel* ModelResources::getModel(const std::string& filename, Resourc
 	auto models = getModelBatch(filename, batch, ctx);
 
 	if (!models.empty())
-		return models.front();
+		return models.front().model;
 
 	return nullptr;
 }
@@ -88,7 +89,7 @@ VertexBufferModel* ModelResources::getCoreModel(const std::string& filename)
 	auto& models = getGroupLibrary({ CoreGroup });
 	auto it = models.find(filename);
 
-	return it == models.end() ? nullptr : it->second.front();
+	return it == models.end() ? nullptr : it->second.front().model;
 }
 
 void ModelResources::addLoadedModel(const std::string& name, VertexBufferModel* m, const std::string& group)
@@ -99,7 +100,7 @@ void ModelResources::addLoadedModel(const std::string& name, VertexBufferModel* 
 	if (!model.empty())
 		Logger::logError("Duplicate mesh " + name);
 
-	model = { m };
+	model = { { m } };
 }
 
 VertexBufferModel* ModelResources::addLoadedModel(const std::string& name, const std::string& group)
@@ -110,8 +111,8 @@ VertexBufferModel* ModelResources::addLoadedModel(const std::string& name, const
 	if (!model.empty())
 		return nullptr;
 
-	model = { new VertexBufferModel() };
-	return model.front();
+	model = { { new VertexBufferModel() } };
+	return model.front().model;
 }
 
 UINT ModelResources::preloadFolder(ResourceUploadBatch& batch, const ModelLoadContext& ctx)
@@ -140,8 +141,8 @@ void ModelResources::clear()
 		else
 		{
 			for (auto& m : it->models)
-				for (auto& ptr : m.second)
-					delete ptr;
+				for (auto& info : m.second)
+					delete info.model;
 
 			it = groups.erase(it);
 		}
@@ -160,30 +161,36 @@ ModelResources::ModelBatch ModelResources::loadModel(const std::string& filename
 
 	if (filename.ends_with("mesh"))
 	{
-		ModelParseOptions o;
-		o.batch = &batch;
-		o.device = &device;
+		ModelParseOptions o{ &batch, &device };
 
 		struct stat attrib;
 		if (stat(filepath.c_str(), &attrib) == 0)
 		{
 			auto mesh = OgreMeshFileParser::load(filepath, o);
 
-			if (!mesh.submeshes.empty())
+			for (auto& m : mesh.submeshes)
 			{
-				for (auto& m : mesh.submeshes)
-				{
-					auto model = m.model;
-					model->bbox = mesh.boundingBox;
-					models.push_back(model);
-				}
+				auto model = m.model;
+				model->bbox = mesh.boundingBox;
+				models.push_back({ model, m.name, m.materialName });
 			}
 		}
 		else if (stat((filepath + ".model").c_str(), &attrib) == 0)
 		{
 			auto model = BinaryModelLoader::load(filepath + ".model", o);
 			if (model)
-				models.push_back(model);
+				models.push_back({ model });
+		}
+	}
+	else if (filename.ends_with("gltf") || filename.ends_with("glb"))
+	{
+		SceneCollection::LoadCtx ctx{ batch, device };
+		auto resources = GltfLoader::load(filepath, ctx);
+
+		for (auto& m : resources.entities)
+		{
+			auto model = m.mesh.model;
+			models.push_back({ model, m.name, m.materialName });
 		}
 	}
 

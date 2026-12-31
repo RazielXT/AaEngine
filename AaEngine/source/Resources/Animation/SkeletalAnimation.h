@@ -58,7 +58,7 @@ namespace SkeletalAnimation
 		const Clip* findClip(std::string_view name) const;
 	};
 
-	// Sorts bones parents-first and computes inverse bind matrices; fails on broken hierarchy.
+	// Sorts bones parents-first and computes inverse bind matrices when not already provided; fails on broken hierarchy.
 	bool finalize(Asset& asset);
 
 	using Pose = std::vector<Transform>;

@@ -14,6 +14,7 @@ namespace SceneCollection
 	struct Mesh
 	{
 		std::string name;
+		VertexBufferModel* model{};
 	};
 
 	struct Entity
@@ -35,11 +36,10 @@ namespace SceneCollection
 	struct LoadCtx
 	{
 		ResourceUploadBatch& batch;
-		RenderWorld& renderWorld;
-		RenderSystem& renderSystem;
-		GraphicsResources& resources;
+		ID3D12Device& device;
 		ObjectTransformation placement = {};
 	};
-	void loadResource(const ResourceData& data, LoadCtx);
-	void loadResources(const std::vector<ResourceData>& data, LoadCtx);
+
+	void loadResource(const ResourceData& data, LoadCtx, RenderWorld& renderWorld, GraphicsResources& resources);
+	void loadResources(const std::vector<ResourceData>& data, LoadCtx, RenderWorld& renderWorld, GraphicsResources& resources);
 };

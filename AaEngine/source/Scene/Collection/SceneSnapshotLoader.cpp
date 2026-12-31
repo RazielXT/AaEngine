@@ -2,7 +2,7 @@
 #include "Resources/Model/GltfLoader.h"
 #include "App/Directories.h"
 
-void SceneSnapshotLoader::load(const SceneSnapshot& snapshot, SceneCollection::LoadCtx ctx)
+void SceneSnapshotLoader::load(const SceneSnapshot& snapshot, SceneCollection::LoadCtx ctx, RenderWorld& renderWorld, GraphicsResources& resources)
 {
 	std::vector<SceneCollection::ResourceData> allResources;
 
@@ -25,5 +25,5 @@ void SceneSnapshotLoader::load(const SceneSnapshot& snapshot, SceneCollection::L
 		allResources.push_back(std::move(resourceData));
 	}
 
-	SceneCollection::loadResources(allResources, ctx);
+	SceneCollection::loadResources(allResources, ctx, renderWorld, resources);
 }

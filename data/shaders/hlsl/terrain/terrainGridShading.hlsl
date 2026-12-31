@@ -21,7 +21,7 @@ float3 CameraPosition;
 float3 WorldPosition;
 uint TexIdHeightmap;
 uint TexIdNormalmap;
-uint TexIdDiffuse;
+uint TexIdRock;
 uint TexIdGrass;
 uint TexIdNormal;
 uint TexIdGrassNormal;
@@ -75,58 +75,125 @@ PSInput VSMain(uint vertexID : SV_VertexID, uint instanceID : SV_InstanceID)
 	return result;
 }
 
-float4 ReadDistanceTexture(uint texId, SamplerState sampler, float2 uv, float3 weights)
-{
-	float4 normalTexClose = GetTexture2D(texId).Sample(sampler, uv * weights.x);
-	float4 normalTex = GetTexture2D(texId).Sample(sampler, uv * weights.y);
+static const float ROCK_TRIPLANAR_SCALE = 0.3;
+static const float ROCK_TRIPLANAR_SCALE_FAR = ROCK_TRIPLANAR_SCALE * 0.1;
+static const float ROCK_FAR_BLEND_DIST = 40.0;
 
-	return float4(lerp(normalTexClose.rgb, normalTex.rgb, weights.z), normalTexClose.a);
+static const float GRASS_BASE_UV_SCALE = 50.0;
+static const float GRASS_NEAR_UV_MULT = 15.0;
+static const float GRASS_FAR_UV_MULT = 2.0;
+static const float GRASS_FAR_START_DIST = 7.0;
+static const float GRASS_FAR_RANGE = 100.0;
+
+static const float HEIGHT_FALLOFF_RANGE = 1000.0;
+
+static const float PARALLAX_FADE_START = 8.0;
+static const float PARALLAX_FADE_END = 24.0;
+static const float PARALLAX_HEIGHT_SCALE = 0.05;
+static const float PARALLAX_MIN_LAYERS = 8.0;
+static const float PARALLAX_MAX_LAYERS = 24.0;
+
+static const float3 ROCK_TINT = float3(0.67, 0.70, 0.63);
+static const float3 MUD_TINT = float3(0.16, 0.08, 0.04);
+static const float3 GRASS_TINT = float3(0.23, 0.35, 0.25);
+
+struct TerrainLayerWeights
+{
+	float coverage;    // 0 = exposed rock, 1 = mud/grass cover
+	float grassWeight; // 0 = mud, 1 = grass (within cover)
+};
+
+// Higher values mean flatter, lower-altitude, or recessed-rock areas that collect mud/grass.
+float ComputeCoverMask(float3 worldPos, float normalWeight, float rockNearAlpha)
+{
+	float heightT = saturate((worldPos.y - WorldPosition.y) / HEIGHT_FALLOFF_RANGE);
+	float heightWeight = 1.0 - smoothstep(0.1, 0.6, heightT);
+	return normalWeight * heightWeight + (1.0 - rockNearAlpha) * (0.2 + normalWeight * 0.3);
 }
 
-float GetLayerWeight(float3 worldPos, float normalWeight, float rockAlpha)
+// Single source of truth for layer blending, shared by both POM and final shading.
+TerrainLayerWeights EvaluateTerrainLayers(
+	float3 worldPos,
+	float normalWeight,
+	float rockNearAlpha,
+	float rockFarAlpha,
+	float blendExpand,
+	out float coverMask)
 {
-	float heightWeight = saturate((worldPos.y - WorldPosition.y) / 1000.f);
-	heightWeight = 1 - smoothstep(0.1, 0.6, heightWeight);
-	return normalWeight * heightWeight + (1 - rockAlpha) * (0.2 + normalWeight * 0.3);
+	coverMask = ComputeCoverMask(worldPos, normalWeight, rockNearAlpha);
+
+	TerrainLayerWeights layers;
+	layers.coverage = smoothstep(0.23 - blendExpand * 0.05, 0.26 + blendExpand * 0.06, coverMask);
+	// Still modulated by rock alphas until a dedicated mud/grass mask or heightmap is available.
+	float grassSignal = coverMask * min(rockNearAlpha, rockFarAlpha) * 0.8;
+	layers.grassWeight = smoothstep(0.12 - blendExpand * 0.05, 0.15, grassSignal);
+	return layers;
 }
 
-float GetRockWeight(float weightFunc, float layerBlendDistance)
+float ComputeParallaxHeight(
+	TerrainLayerWeights layers,
+	float coverMask,
+	float rockHeight,
+	float mudHeight,
+	float grassHeight)
 {
-	return smoothstep(0.23 - layerBlendDistance * 0.05, 0.26 + layerBlendDistance * 0.06, weightFunc);
+	// Keeps the current recessed lip around the rock/cover transition.
+	float steepRockRim = 1.0 - smoothstep(0.1, 0.2, coverMask);
+	float macroHeight = max(steepRockRim, layers.coverage);
+
+	// Per-layer surface height: once rock/mud/grass height maps are connected,
+	// both rock->mud and mud->grass transitions automatically participate in POM.
+	float coverHeight = lerp(mudHeight, grassHeight, layers.grassWeight);
+	float detailHeight = lerp(rockHeight, coverHeight, layers.coverage);
+
+	return macroHeight * 0.3 + detailHeight * 0.7;
 }
 
-float GetAltRockWeight(float weightFunc)
+float SampleTerrainParallaxHeight(
+	float3 samplePos,
+	float normalWeight,
+	float3 triplanarWeights,
+	float rockFarAlpha,
+	float blendExpand,
+	float3 positionDx,
+	float3 positionDy,
+	SamplerState sampler)
 {
-	return 1 - smoothstep(0.1, 0.2, weightFunc);
+	float rockNearAlpha = SampleTriplanarGrad(TexIdRock, sampler, samplePos, triplanarWeights, ROCK_TRIPLANAR_SCALE, positionDx, positionDy).a;
+
+	float coverMask;
+	TerrainLayerWeights layers = EvaluateTerrainLayers(samplePos, normalWeight, rockNearAlpha, rockFarAlpha, blendExpand, coverMask);
+
+	// Replace these flat values with sampled displacement/height channels when available:
+	// e.g. rockHeight from TexIdSpread, grassHeight from TexIdGrass.a or a packed height map.
+	const float rockHeight = 0;
+	const float mudHeight = 1;
+	const float grassHeight = 0;
+	return ComputeParallaxHeight(layers, coverMask, rockHeight, mudHeight, grassHeight);
 }
 
-float GetTerrainParallaxDepth(float3 worldPos, float normalWeight, float rockAlpha, float layerBlendDistance)
-{
-	float w = GetLayerWeight(worldPos, normalWeight, rockAlpha);
-	float rockWeight = GetRockWeight(w, layerBlendDistance);
-	float altW = GetAltRockWeight(w);
-	rockWeight = max(altW, rockWeight);
-	// Replace this flat value with a sampled material height when one is available.
-	const float materialHeight = 0.5;
-	float height = (rockWeight) * 0.7 + materialHeight * 0.3;
-	return height;
-}
-
-float3 TerrainParallaxOffset(float3 worldPos, float3 viewDir, float3 normal, float normalWeight,
-	float layerBlendDistance, float triplanarScale, float fade,
-	float3 positionDx, float3 positionDy, SamplerState sampler)
+float3 ComputeTerrainParallaxOffset(
+	float3 worldPos,
+	float3 viewDir,
+	float3 normal,
+	float3 triplanarWeights,
+	float normalWeight,
+	float rockFarAlpha,
+	float blendExpand,
+	float fade,
+	float3 positionDx,
+	float3 positionDy,
+	SamplerState sampler)
 {
 	float viewNormal = dot(viewDir, normal);
-	if (fade <= 0 || viewNormal <= 0)
+	if (fade <= 0.0 || viewNormal <= 0.0)
 		return 0;
 
-	const float heightScale = 0.05f;
-	int layerCount = (int)ceil(lerp(24.0, 8.0, saturate(viewNormal)));
+	int layerCount = (int)ceil(lerp(PARALLAX_MAX_LAYERS, PARALLAX_MIN_LAYERS, saturate(viewNormal)));
 	float layerStep = 1.0 / layerCount;
-	float3 rayOffset = -(viewDir - normal * viewNormal) * (heightScale * fade / max(viewNormal, 0.2));
-	float3 blendWeights = GetTriplanarBlendWeights(normal);
-	float initialRockAlpha = SampleTriplanarGrad(TexIdDiffuse, sampler, worldPos, blendWeights, triplanarScale, positionDx, positionDy).a;
-	float previousDepth = GetTerrainParallaxDepth(worldPos, normalWeight, initialRockAlpha, layerBlendDistance);
+	float3 rayOffset = -(viewDir - normal * viewNormal) * (PARALLAX_HEIGHT_SCALE * fade / max(viewNormal, 0.2));
+
+	float previousDepth = SampleTerrainParallaxHeight(worldPos, normalWeight, triplanarWeights, rockFarAlpha, blendExpand, positionDx, positionDy, sampler);
 	float currentDepth = previousDepth;
 	float rayDepth = 0;
 
@@ -136,75 +203,92 @@ float3 TerrainParallaxOffset(float3 worldPos, float3 viewDir, float3 normal, flo
 		previousDepth = currentDepth;
 		rayDepth += layerStep;
 		float3 samplePos = worldPos + rayOffset * rayDepth;
-		float rockAlpha = SampleTriplanarGrad(TexIdDiffuse, sampler, samplePos, blendWeights, triplanarScale, positionDx, positionDy).a;
-		currentDepth = GetTerrainParallaxDepth(samplePos, normalWeight, rockAlpha, layerBlendDistance) - rayDepth;
+		currentDepth = SampleTerrainParallaxHeight(samplePos, normalWeight, triplanarWeights, rockFarAlpha, blendExpand, positionDx, positionDy, sampler) - rayDepth;
 	}
 
 	float fraction = previousDepth / max(previousDepth - currentDepth, 0.00001);
 	return rayOffset * max(0, rayDepth - layerStep + layerStep * saturate(fraction));
 }
 
+float3 DecodeGrassNormal(float3 encodedNormal, GridTBN tbn)
+{
+	float3 tangentNormal = encodedNormal * 2.0 - 1.0;
+	tangentNormal.y = -tangentNormal.y;
+	return normalize(
+		tbn.T * tangentNormal.x +
+		tbn.B * tangentNormal.y +
+		tbn.N * tangentNormal.z
+	);
+}
+
 GBufferOutput PSMain(PSInput input)
 {
 	SamplerState sampler = GetDynamicMaterialSamplerLinear();
-	float3 cameraView = CameraPosition - input.worldPosition.xyz;
+	float3 worldPos = input.worldPosition.xyz;
+	float3 cameraView = CameraPosition - worldPos;
 	float camDistance = length(cameraView);
+	float3 viewDir = cameraView / max(camDistance, 0.0001);
 
 	GridTBN tbn = ReadGridTBN(ResourceDescriptorHeap[NonUniformResourceIndex(input.normalmapId)], sampler, input.uv);
+	float3 triplanarWeights = GetTriplanarBlendWeights(tbn.N);
 
-	float triplanarScale = 0.3f;
-	float triplanarScaleFar = triplanarScale * 0.1;
-	float rockDistanceWeight = saturate(camDistance / 40);
-	float layerBlendDistance = saturate(rockDistanceWeight * rockDistanceWeight);
-	float normalWeight = smoothstep(0.3, 1, tbn.N.y * tbn.N.y);
-	float3 positionDx = ddx(input.worldPosition.xyz);
-	float3 positionDy = ddy(input.worldPosition.xyz);
+	// Pre-compute derivatives before dynamic POM flow for artifact-free SampleGrad calls.
+	float3 positionDx = ddx(worldPos);
+	float3 positionDy = ddy(worldPos);
+	float2 baseGrassUv = input.uv * GRASS_BASE_UV_SCALE;
+	float2 grassUvDx = ddx(baseGrassUv);
+	float2 grassUvDy = ddy(baseGrassUv);
 
-	float parallaxFade = 1 - smoothstep(8, 24, camDistance);
-	float3 viewDir = cameraView / max(length(cameraView), 0.0001);
-	float3 offset = TerrainParallaxOffset(input.worldPosition.xyz, viewDir, tbn.N, normalWeight,
-		layerBlendDistance, triplanarScale, parallaxFade, positionDx, positionDy, sampler);
-	float3 materialPosition = input.worldPosition.xyz + offset;
-	float2 texCoords = (input.uv + offset.xz * input.inverseGridWidth) * 50;
+	float rockDistanceWeight = saturate(camDistance / ROCK_FAR_BLEND_DIST);
+	float layerBlendDistance = rockDistanceWeight * rockDistanceWeight;
+	float normalWeight = smoothstep(0.3, 1.0, tbn.N.y * tbn.N.y);
+	float parallaxFade = 1.0 - smoothstep(PARALLAX_FADE_START, PARALLAX_FADE_END, camDistance);
 
-	float4 rockTextureNear = SampleTriplanar(TexIdDiffuse, sampler, materialPosition, tbn.N, triplanarScale);
-	float4 rockTextureFar = SampleTriplanar(TexIdDiffuse, sampler, input.worldPosition.xyz, tbn.N, triplanarScaleFar);
-	float4 rockTexture = lerp(rockTextureNear, rockTextureFar, rockDistanceWeight);
+	// Far rock is un-offset and also supplies the macro breakup alpha for grassWeight,
+	// so sample it once before POM and reuse it in both raymarching and final shading.
+	float4 rockFar = SampleTriplanarGrad(TexIdRock, sampler, worldPos, triplanarWeights, ROCK_TRIPLANAR_SCALE_FAR, positionDx, positionDy);
 
-	float3 rock = rockTexture.rgb * float3(0.67, 0.7, 0.63);
+	float3 offset = ComputeTerrainParallaxOffset(
+		worldPos, viewDir, tbn.N, triplanarWeights, normalWeight, rockFar.a,
+		layerBlendDistance, parallaxFade, positionDx, positionDy, sampler);
+	float3 materialPosition = worldPos + offset;
+	float2 grassUv = (input.uv + offset.xz * input.inverseGridWidth) * GRASS_BASE_UV_SCALE;
 
-	float4 grassTexture = GetTexture2D(TexIdGrass).Sample(sampler, texCoords * 10);
+	float4 rockNear = SampleTriplanarGrad(TexIdRock, sampler, materialPosition, triplanarWeights, ROCK_TRIPLANAR_SCALE, positionDx, positionDy);
+	float4 rockTexture = lerp(rockNear, rockFar, rockDistanceWeight);
 
-	float3 mud = (rockTexture.rgb + grassTexture.ggg) * float3(0.16, 0.08, 0.04); // Color for brown
-	float3 grass = grassTexture.rgb * float3(0.23, 0.35, 0.25);
+	float2 grassNearUv = grassUv * GRASS_NEAR_UV_MULT;
+	float4 grassTexture = GetTexture2D(TexIdGrass).SampleGrad(sampler, grassNearUv, grassUvDx * GRASS_NEAR_UV_MULT, grassUvDy * GRASS_NEAR_UV_MULT);
 
-	float weightFunc = GetLayerWeight(materialPosition, normalWeight, rockTextureNear.w);
-	float rockWeight = GetRockWeight(weightFunc, layerBlendDistance);
-	float grassWeight = smoothstep(0.145 - layerBlendDistance * 0.05, 0.15, weightFunc * min(rockTextureNear.w, rockTextureFar.w) * 0.8);
+	float coverMask;
+	TerrainLayerWeights layers = EvaluateTerrainLayers(materialPosition, normalWeight, rockNear.a, rockFar.a, layerBlendDistance, coverMask);
 
-	float3 albedoMid = lerp(mud, grass, grassWeight);
-	float3 albedo = lerp(rock, albedoMid, rockWeight);
-	float grassDistanceWeight = saturate((camDistance - 7) / 100);
-	float3 grassNormalTexture = lerp(GetTexture2D(TexIdGrassNormal).Sample(sampler, texCoords * 10), GetTexture2D(TexIdGrassNormal).Sample(sampler, texCoords * 2), grassDistanceWeight).rgb * 2 - 1;
-	grassNormalTexture.y = -grassNormalTexture.y;
-	float3 normal = normalize(
-		tbn.T * grassNormalTexture.x +
-		tbn.B * grassNormalTexture.y +
-		tbn.N * grassNormalTexture.z
-	);
+	float3 rockAlbedo = rockTexture.rgb * ROCK_TINT * pow(1 - layers.coverage, 2);
+	float3 mudAlbedo = (rockTexture.rgb + grassTexture.ggg) * MUD_TINT;
+	float3 grassAlbedo = grassTexture.rgb * GRASS_TINT * pow(layers.grassWeight, 2);
+	float3 albedo = lerp(rockAlbedo, lerp(mudAlbedo, grassAlbedo, saturate(layers.grassWeight + 0.15f)), layers.coverage);
 
-	float3 rockNormalTextureNear = SampleTriplanarNormal(TexIdNormal, sampler, materialPosition, tbn.N, triplanarScale);
-	float3 rockNormalTextureFar = SampleTriplanarNormal(TexIdNormal, sampler, input.worldPosition.xyz, tbn.N, triplanarScaleFar);
-	float3 rockNormalTexture = lerp(rockNormalTextureNear, rockNormalTextureFar, rockDistanceWeight);
-	normal = lerp(rockNormalTexture, normal, grassWeight);
-	normal = normalize(normal);
+	float grassDistanceWeight = saturate((camDistance - GRASS_FAR_START_DIST) / GRASS_FAR_RANGE);
+	float3 grassNormalSample = GetTexture2D(TexIdGrassNormal).SampleGrad(sampler, grassNearUv, grassUvDx * GRASS_NEAR_UV_MULT, grassUvDy * GRASS_NEAR_UV_MULT).rgb;
+	if (grassDistanceWeight > 0.0)
+	{
+		float2 grassFarUv = grassUv * GRASS_FAR_UV_MULT;
+		float3 grassNormalFar = GetTexture2D(TexIdGrassNormal).SampleGrad(sampler, grassFarUv, grassUvDx * GRASS_FAR_UV_MULT, grassUvDy * GRASS_FAR_UV_MULT).rgb;
+		grassNormalSample = lerp(grassNormalSample, grassNormalFar, grassDistanceWeight);
+	}
+	float3 grassNormal = DecodeGrassNormal(grassNormalSample, tbn);
+
+	float3 rockNormalNear = SampleTriplanarNormalGrad(TexIdNormal, sampler, materialPosition, tbn.N, triplanarWeights, ROCK_TRIPLANAR_SCALE, positionDx, positionDy);
+	float3 rockNormalFar = SampleTriplanarNormalGrad(TexIdNormal, sampler, worldPos, tbn.N, triplanarWeights, ROCK_TRIPLANAR_SCALE_FAR, positionDx, positionDy);
+	float3 rockNormal = lerp(rockNormalNear, rockNormalFar, rockDistanceWeight);
+	float3 normal = normalize(lerp(rockNormal, grassNormal, layers.grassWeight));
 
 #ifdef GRID_DEBUG_COLOR
 	albedo = lerp(albedo, input.debugColor, 0.7);
 #endif
 
 	GBufferOutput output;
-	output.albedo = float4(albedo,0);
+	output.albedo = float4(albedo, 0);
 	output.normals = float4(normal, 1);
 	output.motionVectors = ZeroMotionVector();
 	return output;

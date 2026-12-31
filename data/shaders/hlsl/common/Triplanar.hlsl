@@ -17,8 +17,8 @@ float4 SampleTriplanar(uint texId, SamplerState sampler, float3 worldPos, float3
 {
 	float3 blendWeights = GetTriplanarBlendWeights(worldNormal);
 
-	float2 uvX = worldPos.yz * scale;
-	float2 uvY = worldPos.zx * scale;
+	float2 uvX = worldPos.zy * scale;
+	float2 uvY = worldPos.xz * scale;
 	float2 uvZ = worldPos.xy * scale;
 
 	float4 col1 = GetTexture2D(texId).Sample(sampler, uvX);
@@ -30,11 +30,44 @@ float4 SampleTriplanar(uint texId, SamplerState sampler, float3 worldPos, float3
 
 float4 SampleTriplanarGrad(uint texId, SamplerState sampler, float3 worldPos, float3 blendWeights, float scale, float3 positionDx, float3 positionDy)
 {
-	float4 col1 = GetTexture2D(texId).SampleGrad(sampler, worldPos.yz * scale, positionDx.yz * scale, positionDy.yz * scale);
-	float4 col2 = GetTexture2D(texId).SampleGrad(sampler, worldPos.zx * scale, positionDx.zx * scale, positionDy.zx * scale);
-	float4 col3 = GetTexture2D(texId).SampleGrad(sampler, worldPos.xy * scale, positionDx.xy * scale, positionDy.xy * scale);
+	Texture2D<float4> tex = GetTexture2D(texId);
+	float4 result = 0;
 
-	return col1 * blendWeights.x + col2 * blendWeights.y + col3 * blendWeights.z;
+	if (blendWeights.x > 0.0)
+		result += tex.SampleGrad(sampler, worldPos.zy * scale, positionDx.zy * scale, positionDy.zy * scale) * blendWeights.x;
+	if (blendWeights.y > 0.0)
+		result += tex.SampleGrad(sampler, worldPos.xz * scale, positionDx.xz * scale, positionDy.xz * scale) * blendWeights.y;
+	if (blendWeights.z > 0.0)
+		result += tex.SampleGrad(sampler, worldPos.xy * scale, positionDx.xy * scale, positionDy.xy * scale) * blendWeights.z;
+
+	return result;
+}
+
+float3 SampleTriplanarNormalGrad(uint texId, SamplerState sampler, float3 worldPos, float3 worldNormal, float3 blendWeights, float scale, float3 positionDx, float3 positionDy)
+{
+	Texture2D<float4> tex = GetTexture2D(texId);
+	float3 result = 0;
+
+	if (blendWeights.x > 0.0)
+	{
+		float3 tnormalX = tex.SampleGrad(sampler, worldPos.zy * scale, positionDx.zy * scale, positionDy.zy * scale).rgb * 2 - 1;
+		tnormalX = float3(tnormalX.xy + worldNormal.zy, worldNormal.x);
+		result += tnormalX.zyx * blendWeights.x;
+	}
+	if (blendWeights.y > 0.0)
+	{
+		float3 tnormalY = tex.SampleGrad(sampler, worldPos.xz * scale, positionDx.xz * scale, positionDy.xz * scale).rgb * 2 - 1;
+		tnormalY = float3(tnormalY.xy + worldNormal.xz, worldNormal.y);
+		result += tnormalY.xzy * blendWeights.y;
+	}
+	if (blendWeights.z > 0.0)
+	{
+		float3 tnormalZ = tex.SampleGrad(sampler, worldPos.xy * scale, positionDx.xy * scale, positionDy.xy * scale).rgb * 2 - 1;
+		tnormalZ = float3(tnormalZ.xy + worldNormal.xy, worldNormal.z);
+		result += tnormalZ.xyz * blendWeights.z;
+	}
+
+	return normalize(result);
 }
 
 float3 SampleTriplanarNormal(uint texId, SamplerState sampler, float3 worldPos, float3 worldNormal, float scale)

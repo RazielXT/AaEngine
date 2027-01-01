@@ -426,6 +426,32 @@ void ViewportPanel::draw(Camera& camera)
 
 	ImGui::Image(ImTextureID(renderOutputHandleGpu.ptr), ImVec2{ (float)renderPanelViewport.getWidth(), (float)renderPanelViewport.getHeight() });
 
+	if (ImGui::BeginDragDropTarget())
+	{
+		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_MODEL"))
+		{
+			std::string assetPath(static_cast<const char*>(payload->Data));
+			setActiveTool(selectionTool.get());
+			placeAtCursor(createAssetPlacementRequest(app, std::move(assetPath)));
+		}
+
+		ImGui::EndDragDropTarget();
+	}
+
+	const ImVec2 overlaySize{ 190.0f, 38.0f };
+	const ImVec2 contentMax = ImGui::GetWindowContentRegionMax();
+	const ImVec2 windowPos = ImGui::GetWindowPos();
+	ImGui::SetNextWindowPos(ImVec2(
+		windowPos.x + contentMax.x - overlaySize.x - 8.0f,
+		windowPos.y + ImGui::GetWindowContentRegionMin().y + 8.0f));
+	ImGui::SetNextWindowBgAlpha(0.35f);
+	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 6.0f));
+	ImGui::BeginChild("ViewportPerformance", overlaySize, true,
+		ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoScrollbar);
+	ImGui::Text("FPS %.1f (%.2f ms)", ImGui::GetIO().Framerate, 1000.0f / ImGui::GetIO().Framerate);
+	ImGui::EndChild();
+	ImGui::PopStyleVar();
+
 	bool ctrlActive = ImGui::IsKeyDown(ImGuiKey_LeftCtrl) || ImGui::IsKeyDown(ImGuiKey_RightCtrl);
 
 	if (EntityPicker::Get().hasPreparedPick())
@@ -465,18 +491,6 @@ void ViewportPanel::draw(Camera& camera)
 			setActiveTool(splineRoadTool);
 		else
 			activeTool->onPick(pickInfo, ctrlActive, camera);
-	}
-
-	if (ImGui::BeginDragDropTarget())
-	{
-		if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ASSET_MODEL"))
-		{
-			std::string assetPath(static_cast<const char*>(payload->Data));
-			setActiveTool(selectionTool.get());
-			placeAtCursor(createAssetPlacementRequest(app, std::move(assetPath)));
-		}
-
-		ImGui::EndDragDropTarget();
 	}
 
 	drawPlacementHint();

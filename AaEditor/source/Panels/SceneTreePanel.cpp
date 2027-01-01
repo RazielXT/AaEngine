@@ -214,12 +214,9 @@ void SceneTreePanel::draw()
 	for (const SceneGraphNode& node : app.renderWorld.graph.nodes)
 		hasUnmappedObjects |= hasUnmappedRenderNode(node);
 
-	if (hasUnmappedObjects && ImGui::TreeNodeEx("Renderer Objects", ImGuiTreeNodeFlags_DefaultOpen))
-	{
+	if (hasUnmappedObjects)
 		for (const SceneGraphNode& node : app.renderWorld.graph.nodes)
 			drawRenderNode(node, filter, selectedObjectId);
-		ImGui::TreePop();
-	}
 
 	ImGui::EndChild();
 

@@ -128,7 +128,7 @@ void ApplicationCore::beginRendering(std::function<bool(float)> onUpdate)
 	}
 }
 
-void ApplicationCore::renderFrame(Camera& camera)
+void ApplicationCore::renderFrame(Camera& camera, const std::function<void()>& afterWildlifeUpdate)
 {
 	params.time += timeSinceLastFrame;
 	params.timeDelta = timeSinceLastFrame;
@@ -136,12 +136,18 @@ void ApplicationCore::renderFrame(Camera& camera)
 	params.frameCounter++;
 
 	camera.updateMatrix();
+	wildlifeSystem.update(timeSinceLastFrame, camera, renderSystem.core.frameIndex);
+	if (afterWildlifeUpdate)
+	{
+		afterWildlifeUpdate();
+		camera.updateMatrix();
+	}
+
 	waterSystem.update(camera.getPosition());
 	terrainPhysics.consumeReadbacks(camera.getPosition(), terrain.params, physicsMgr);
 	vegetationPhysics.beginFrame(camera.getPosition(), timeSinceLastFrame,
 		renderServices.get<Vegetation>() && renderServices.get<ProgressiveTerrain>(), physicsMgr);
 	waterInteraction.update(timeSinceLastFrame, physicsMgr, water);
-	wildlifeSystem.update(timeSinceLastFrame, camera, renderSystem.core.frameIndex);
 
 	animationSystem.update(timeSinceLastFrame, renderSystem.core.frameIndex);
 	renderWorld.update();

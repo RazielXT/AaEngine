@@ -14,8 +14,10 @@
 #include "FrameCompositor/Tasks/VoxelizeSceneTask.h"
 #include "SceneState.h"
 #include "Utils/FileDialog.h"
+#include "Utils/SystemUtils.h"
 
 static WaterPaintTool* waterPaintTool;
+extern std::vector<float> bikeDistances;
 
 SidePanel::SidePanel(ApplicationCore& a, EditorSelection& sel, DebugState& st, SceneTreePanel& tree, ViewportPanel& vp)
 	: app(a), selection(sel), state(st), sceneTree(tree), viewportPanel(vp)
@@ -27,12 +29,218 @@ SidePanel::SidePanel(ApplicationCore& a, EditorSelection& sel, DebugState& st, S
 
 SidePanel::~SidePanel() = default;
 
+void SidePanel::updateCamera(Camera& camera)
+{
+	if (!cameraFollow || cameraFollowEntity == ECS::Entity{})
+		return;
+
+	const auto* transform = app.scene.GetComponent<ECS::TransformComponent>(cameraFollowEntity);
+	if (!transform || !app.scene.IsAlive(cameraFollowEntity))
+	{
+		cameraFollow = false;
+		return;
+	}
+
+	const Vector3 position = transform->transformation.position;
+	Vector3 cameraPosition{};
+	if (cameraFollowHeading)
+	{
+		const Vector3 movement = position - cameraFollowPreviousPosition;
+		if (movement.LengthSquared() > 1e-6f)
+		{
+			cameraFollowHeadingDirection = movement;
+			cameraFollowHeadingDirection.Normalize();
+		}
+		cameraFollowPreviousPosition = position;
+		cameraPosition = position - cameraFollowHeadingDirection * 2.2f + Vector3(0, 0.6f, 0);
+	}
+	else
+	{
+		cameraPosition = position + cameraFollowOffset * cameraFollowDistance;
+	}
+
+	camera.setPosition(cameraPosition);
+	camera.lookAt(position);
+}
+
+void SidePanel::drawAddComponent(ECS::Entity selectedEntity)
+{
+	auto componentExists = [this]<typename T>()
+	{
+		for (ECS::Entity entity : app.scene.Entities())
+			if (app.scene.HasComponent<T>(entity))
+				return true;
+		return false;
+	};
+
+	const bool canAddTerrain = !componentExists.operator()<ECS::TerrainComponent>();
+	const bool canAddVegetation = !componentExists.operator()<ECS::VegetationComponent>();
+	const bool canAddGrass = !componentExists.operator()<ECS::GrassComponent>();
+	const bool canAddInstancing = !componentExists.operator()<ECS::InstancingComponent>();
+	const bool canAddRigidBody = !app.scene.HasComponent<ECS::RigidBodyComponent>(selectedEntity);
+	const bool canAddCollider = !app.scene.HasComponent<ECS::ColliderComponent>(selectedEntity);
+	const bool canAddWildlifeSystem = !componentExists.operator()<ECS::WildlifeSystemComponent>();
+	const bool canAddSpawner = !app.scene.HasComponent<ECS::WildlifeSpawnerComponent>(selectedEntity)
+		&& !app.scene.HasComponent<ECS::WildlifeSystemComponent>(selectedEntity);
+	const auto* renderComponent = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity);
+	const bool canAddAnimation = !app.scene.HasComponent<ECS::AnimationComponent>(selectedEntity)
+		&& renderComponent && renderComponent->model && renderComponent->model->skinning;
+
+	const bool canAddComponent = canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing
+		|| canAddRigidBody || canAddCollider || canAddAnimation || canAddWildlifeSystem || canAddSpawner;
+
+	ImGui::BeginDisabled(!canAddComponent);
+	if (ImGui::Button("Add Component", ImVec2(-1, 0)))
+		ImGui::OpenPopup("AddComponentPopup");
+	ImGui::EndDisabled();
+
+	if (!ImGui::BeginPopup("AddComponentPopup"))
+		return;
+
+	if (canAddWildlifeSystem && ImGui::Selectable("Wildlife System Component"))
+		app.scene.AddComponent(selectedEntity, ECS::WildlifeSystemComponent{});
+	if (canAddSpawner && ImGui::Selectable("Wildlife Spawner Component"))
+		app.scene.AddComponent(selectedEntity, ECS::WildlifeSpawnerComponent{});
+	if (canAddRigidBody && ImGui::Selectable("Rigid Body Component"))
+		app.scene.AddComponent(selectedEntity, ECS::RigidBodyComponent{});
+	if (canAddCollider && ImGui::Selectable("Collider Component"))
+	{
+		ECS::ColliderComponent collider;
+		if (auto* renderEntity = app.entityRenderManager.getRenderEntity(selectedEntity))
+		{
+			collider.extents = renderEntity->getBoundingBox().Extents;
+			collider.offset = renderEntity->getBoundingBox().Center;
+		}
+		if (auto* render = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity))
+			collider.model = render->model;
+		app.scene.AddComponent(selectedEntity, collider);
+	}
+	if (canAddTerrain && ImGui::Selectable("Terrain Component"))
+		app.scene.AddComponent(selectedEntity, ECS::TerrainComponent{});
+	if (canAddVegetation && ImGui::Selectable("Vegetation Component"))
+		app.scene.AddComponent(selectedEntity, ECS::VegetationComponent{});
+	if (canAddGrass && ImGui::Selectable("Grass Component"))
+		app.scene.AddComponent(selectedEntity, ECS::GrassComponent{});
+	if (canAddInstancing && ImGui::Selectable("Instancing Component"))
+		app.scene.AddComponent(selectedEntity, ECS::InstancingComponent{});
+	if (canAddAnimation && ImGui::Selectable("Animation Component"))
+	{
+		ECS::AnimationComponent animation;
+		if (const auto& clips = renderComponent->model->skinning->skeleton->clips; !clips.empty())
+			animation.clip = clips.front().name;
+		app.scene.AddComponent(selectedEntity, animation);
+	}
+	ImGui::EndPopup();
+}
+
+void SidePanel::drawRuntimePanel(Camera& camera)
+{
+	auto width = 300.f;
+	//if (ImGui::CollapsingHeader("Interaction", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		const char* modes[] = { "Editor", "Motorbike", "Walking (1st Person)", "Walking (3rd Person)" };
+		int currentMode = (int)state.interactionMode;
+
+		ImGui::SetNextItemWidth(width);
+		if (ImGui::Combo("Mode", &currentMode, modes, std::size(modes)))
+		{
+			state.interactionMode = (InteractionMode)currentMode;
+			state.interactionModeChanged = true;
+		}
+
+		if (state.interactionMode == InteractionMode::WalkingFirstPerson || state.interactionMode == InteractionMode::WalkingThirdPerson)
+			ImGui::Checkbox("Show player body", &state.showPlayerBody);
+	}
+
+	//if (ImGui::CollapsingHeader("Scene State", ImGuiTreeNodeFlags_DefaultOpen))
+	{
+		static char statePath[512] = "./editor-state.xml";
+		ImGui::SetNextItemWidth(width);
+		ImGui::InputText("File", statePath, std::size(statePath));
+		ImGui::SameLine();
+		if (ImGui::Button("Save"))
+			SceneState::save(statePath, app, camera, sceneEnvironment);
+		ImGui::SameLine();
+		if (ImGui::Button("Load") && SceneState::load(statePath, app, camera, sceneEnvironment))
+		{
+			selection.clear();
+			VoxelizeSceneTask::Get().revoxelize();
+		}
+	}
+
+	if (!bikeDistances.empty())
+	{
+		if (bikeDistances.size() > 100)
+			bikeDistances.erase(bikeDistances.begin(), bikeDistances.begin() + bikeDistances.size() - 100);
+
+		float dmax = 0.1f;
+		for (auto distance : bikeDistances)
+			dmax = (std::max)(dmax, distance);
+
+		ImGui::PlotHistogram("Histogram", bikeDistances.data(), (int)bikeDistances.size(), 0, nullptr, 0.0f, dmax, ImVec2(0, 80.0f));
+	}
+
+}
+
 void SidePanel::draw(Camera& camera)
 {
 	ImGui::Begin("SidePanel");
 	selection.prune();
 
-	if (ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen))
+	enum class Tab
+	{
+		Scene,
+		World,
+		Rendering,
+	};
+	static Tab activeTab = Tab::Scene;
+
+	if (ImGui::BeginTabBar("SidePanelTabs"))
+	{
+		if (ImGui::BeginTabItem("Scene"))
+		{
+			activeTab = Tab::Scene;
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("World"))
+		{
+			activeTab = Tab::World;
+			ImGui::EndTabItem();
+		}
+		if (ImGui::BeginTabItem("Rendering"))
+		{
+			activeTab = Tab::Rendering;
+			ImGui::EndTabItem();
+		}
+		ImGui::EndTabBar();
+	}
+
+	const float footerHeight = ImGui::GetFrameHeightWithSpacing();
+	ImGui::BeginChild("SidePanelTabContent", ImVec2(0, -footerHeight));
+
+	if (activeTab == Tab::Scene)
+		ImGui::BeginChild("SceneInspectorContent", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()));
+
+	if (activeTab == Tab::Rendering)
+	{
+		static float frameTimes[120]{};
+		static int frameTimeOffset = 0;
+		static float frameTimeScale = 16.67f;
+		const float currentFrameTime = ImGui::GetIO().DeltaTime * 1000.0f;
+		frameTimes[frameTimeOffset] = currentFrameTime;
+		frameTimeOffset = (frameTimeOffset + 1) % static_cast<int>(std::size(frameTimes));
+		frameTimeScale = (std::max)(frameTimeScale, currentFrameTime);
+
+		ImGui::PlotHistogram("##ViewportFrameTime", frameTimes, static_cast<int>(std::size(frameTimes)),
+			frameTimeOffset, nullptr, 0.0f, frameTimeScale, ImVec2(-1, 22.0f));
+
+		static const char* LimitNames[] = { "None", "Light", "Heavy" };
+		ImGui::SliderInt("Limit framerate", (int*)&state.limitFrameRate, 0, 2, LimitNames[state.limitFrameRate]);
+		ImGui::Text("VRAM used %uMB", GetGpuMemoryUsage());
+		ImGui::Text("RAM used %uMB", GetSystemMemoryUsage());
+	}
+
+	if (activeTab == Tab::Rendering && ImGui::CollapsingHeader("Rendering", ImGuiTreeNodeFlags_DefaultOpen))
 	{
 		if (ImGui::Button("Reload shaders"))
 			state.reloadShaders = true;
@@ -47,47 +255,52 @@ void SidePanel::draw(Camera& camera)
 			state.compositorDefine = { "LOW_GRAPHICS", lowGraphics };
 	}
 
-	if (ImGui::CollapsingHeader("Scene State"))
+	if (activeTab == Tab::Scene)
 	{
-		static char statePath[512] = "./editor-state.xml";
-		ImGui::InputText("File", statePath, std::size(statePath));
-		if (ImGui::Button("Save"))
-			SceneState::save(statePath, app, camera, sceneEnvironment);
-		ImGui::SameLine();
-		if (ImGui::Button("Load") && SceneState::load(statePath, app, camera, sceneEnvironment))
-		{
-			selection.clear();
-			VoxelizeSceneTask::Get().revoxelize();
-		}
-	}
-
-	if (ImGui::CollapsingHeader("Scene"))
-	{
-		if (ImGui::Button("Draw water plane"))
-			viewportPanel.beginWaterDrawing();
 		sceneTree.draw();
+		ImGui::Separator();
 
-		if (!selection.empty())
+		if (selection.empty())
 		{
-			ImGui::Text("Selected count %d", selection.size());
-
+			ImGui::TextDisabled("No object selected");
+		}
+		else
+		{
 			auto& selected = selection.back();
+			const auto transformation = selection.getTransformation(selected);
+
+			if (selection.size() > 1)
+				ImGui::Text("%zu objects selected", selection.size());
 			if (selection.isEcsEntity(selected))
 			{
 				auto* name = app.scene.GetComponent<ECS::NameComponent>(selected.entity);
-				ImGui::Text("Entity %u:%u", selected.entity.index, selected.entity.generation);
-				ImGui::Text("Entity name %s", name ? name->name.c_str() : "");
+				ImGui::SeparatorText(name ? name->name.c_str() : "Selected object");
 			}
 			else if (auto object = selection.getObject(selected))
+				ImGui::SeparatorText(object.getName().c_str());
+
+			ImGui::SeparatorText("Transform");
+			ObjectTransformation editedTransformation = transformation;
+			Vector3 rotation = transformation.orientation.ToEuler();
+			rotation.x = XMConvertToDegrees(rotation.x);
+			rotation.y = XMConvertToDegrees(rotation.y);
+			rotation.z = XMConvertToDegrees(rotation.z);
+			bool transformChanged = ImGui::DragFloat3("Position", &editedTransformation.position.x, 0.05f);
+			if (ImGui::DragFloat3("Rotation", &rotation.x, 0.5f))
 			{
-				ImGui::Text("ObjectId %#010x", object.id.value);
-				ImGui::Text("Entity name %s", object.getName().c_str());
+				editedTransformation.orientation = Quaternion::CreateFromYawPitchRoll(
+					XMConvertToRadians(rotation.y),
+					XMConvertToRadians(rotation.x),
+					XMConvertToRadians(rotation.z));
+				transformChanged = true;
 			}
-			auto objTransformation = selection.getTransformation(selected);
-			ImGui::Text("Entity pos %f %f %f", objTransformation.position.x, objTransformation.position.y, objTransformation.position.z);
+			transformChanged |= ImGui::DragFloat3("Scale", &editedTransformation.scale.x, 0.01f);
+			if (transformChanged)
+				selection.setTransformation(selected, editedTransformation);
+
 			if (auto* entity = selection.getRenderEntity(selected))
 			{
-				ImGui::Text("Entity vertex count %d", entity->geometry.vertexCount ? entity->geometry.vertexCount : entity->geometry.indexCount);
+				ImGui::TextDisabled("Vertices: %u", entity->geometry.vertexCount ? entity->geometry.vertexCount : entity->geometry.indexCount);
 				bool voxelize = !entity->hasFlag(RenderObjectFlag::NoVoxelization);
 				if (ImGui::Checkbox("Voxelize", &voxelize))
 				{
@@ -101,7 +314,7 @@ void SidePanel::draw(Camera& camera)
 		}
 	}
 
-	if (ImGui::CollapsingHeader("Material") && !selection.empty())
+	if (activeTab == Tab::Scene && !selection.empty() && ImGui::CollapsingHeader("Material"))
 	{
 		auto& selected = selection.back();
 		auto* entity = selection.getRenderEntity(selected);
@@ -189,7 +402,7 @@ void SidePanel::draw(Camera& camera)
 		const ECS::Entity selectedEntity = selection.back().entity;
 		if (auto* rigidBody = app.scene.GetComponent<ECS::RigidBodyComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Rigid Body Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Rigid Body Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				const char* motionTypes[] = { "Static", "Kinematic", "Dynamic" };
 				int motionType = static_cast<int>(rigidBody->motionType);
@@ -215,7 +428,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* collider = app.scene.GetComponent<ECS::ColliderComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Collider Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Collider Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				const char* colliderTypes[] = { "Box", "Sphere", "Cylinder", "Convex", "Mesh" };
 				int colliderType = static_cast<int>(collider->type);
@@ -245,7 +458,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* water = app.scene.GetComponent<ECS::WaterComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Water Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::World && ImGui::CollapsingHeader("Selected water", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				bool changed = ImGui::Checkbox("Update simulation", &water->updateSimulation);
 				changed |= ImGui::Checkbox("Update LOD", &water->updateLod);
@@ -306,7 +519,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* terrain = app.scene.GetComponent<ECS::TerrainComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Terrain Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::World && ImGui::CollapsingHeader("Terrain Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				if (ImGui::Checkbox("Update LOD", &terrain->updateLod))
 					app.scene.NotifyComponentChanged<ECS::TerrainComponent>(selectedEntity);
@@ -318,7 +531,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* vegetation = app.scene.GetComponent<ECS::VegetationComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Vegetation Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::World && ImGui::CollapsingHeader("Vegetation Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				if (ImGui::Checkbox("Update vegetation", &vegetation->updating))
 					app.scene.NotifyComponentChanged<ECS::VegetationComponent>(selectedEntity);
@@ -330,7 +543,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* grass = app.scene.GetComponent<ECS::GrassComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Grass Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::World && ImGui::CollapsingHeader("Grass Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				if (ImGui::Checkbox("Update grass", &grass->updating))
 					app.scene.NotifyComponentChanged<ECS::GrassComponent>(selectedEntity);
@@ -342,7 +555,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* instancing = app.scene.GetComponent<ECS::InstancingComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Instancing Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::World && ImGui::CollapsingHeader("Instancing Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				if (ImGui::Checkbox("Update instances", &instancing->updating))
 					app.scene.NotifyComponentChanged<ECS::InstancingComponent>(selectedEntity);
@@ -354,10 +567,11 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* animation = app.scene.GetComponent<ECS::AnimationComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Animation Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Animation Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				bool changed = false;
-				if (auto* animator = app.animationSystem.getAnimator(selectedEntity))
+				auto* animator = app.animationSystem.getAnimator(selectedEntity);
+				if (animator)
 				{
 					if (ImGui::BeginCombo("Clip", animation->clip.empty() ? "<none>" : animation->clip.c_str()))
 					{
@@ -383,6 +597,27 @@ void SidePanel::draw(Camera& camera)
 				changed |= ImGui::Checkbox("Loop", &animation->loop);
 				changed |= ImGui::DragFloat("Speed", &animation->speed, 0.01f, 0.0f, 10.0f);
 				changed |= ImGui::DragFloat("Cross-fade", &animation->crossFadeDuration, 0.01f, 0.0f, 5.0f);
+
+				if (animator && !animator->getAsset().clips.empty() && ImGui::TreeNode("Clip speeds"))
+				{
+					for (const auto& clip : animator->getAsset().clips)
+					{
+						float clipSpeed = AnimationSystem::getClipSpeed(*animation, clip.name);
+						if (ImGui::DragFloat(clip.name.c_str(), &clipSpeed, 0.01f, 0.0f, 10.0f))
+						{
+							if (clipSpeed == 1.0f)
+							{
+								if (auto it = animation->clipSpeeds.find(clip.name); it != animation->clipSpeeds.end())
+									animation->clipSpeeds.erase(it);
+							}
+							else
+								animation->clipSpeeds[clip.name] = clipSpeed;
+							changed = true;
+						}
+					}
+					ImGui::TreePop();
+				}
+
 				if (changed)
 					app.scene.NotifyComponentChanged<ECS::AnimationComponent>(selectedEntity);
 
@@ -393,60 +628,53 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* t = app.scene.GetComponent<ECS::TransformComponent>(selectedEntity))
 		{
-			static bool follow = false;
-			static auto lastEntity = selectedEntity;
-
-			if (lastEntity != selectedEntity)
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Camera follow"))
 			{
-				follow = false;
-				lastEntity = selectedEntity;
-			}
-
-			if (ImGui::CollapsingHeader("Camera follow"))
-			{
-				if (ImGui::Checkbox("Follow", &follow) && !follow)
-					camera.restoreYawPitchFromDirection();
-
-				if (follow)
+				const bool selectionChanged = cameraFollow && cameraFollowEntity != selectedEntity;
+				if (selectionChanged)
 				{
-					if (auto* s = app.scene.GetComponent<ECS::WildlifeSystemComponent>(selectedEntity))
-						s->settings.bird.spookDistance = 0;
+					cameraFollow = false;
+					camera.restoreYawPitchFromDirection();
+				}
 
-					static bool heading = false;
-					ImGui::Checkbox("Heading", &heading);
-
-					const Vector3 p = t->transformation.position;
-					Vector3 cam{};
-
-					if (heading)
+				if (ImGui::Checkbox("Follow", &cameraFollow))
+				{
+					if (cameraFollow)
 					{
-						static Vector3 prev = p;
-						static Vector3 heading(0, 0, 1);
-						if ((p - prev).LengthSquared() > 1e-6f) { heading = p - prev; heading.Normalize(); }
-						prev = p;
-						cam = p + heading * -2.2f + Vector3(0, 0.6f, 0);
+						cameraFollowEntity = selectedEntity;
+						cameraFollowPreviousPosition = t->transformation.position;
+						cameraFollowHeadingDirection = Vector3(0, 0, 1);
 					}
 					else
+						camera.restoreYawPitchFromDirection();
+				}
+
+				if (cameraFollow)
+				{
+					cameraFollowEntity = selectedEntity;
+
+					const auto* wildlifeStorage = app.scene.FindStorage<ECS::WildlifeSystemComponent>();
+					if (wildlifeStorage && !wildlifeStorage->Entities().empty())
 					{
-						static Vector3 offset(0, 1, 0);
-						if (ImGui::DragFloat3("Direction", &offset.x, 0.01f, -1.0f, 1.0f))
-							offset.Normalize();
-
-						static float distance = 2.0f;
-						ImGui::DragFloat("Distance", &distance);
-
-						cam = p + offset * distance;
+						if (auto* wildlife = app.scene.GetComponent<ECS::WildlifeSystemComponent>(wildlifeStorage->Entities().front()))
+							wildlife->settings.bird.spookDistance = 0;
 					}
 
-					camera.setPosition(cam);
-					camera.lookAt(p);
+					ImGui::Checkbox("Heading", &cameraFollowHeading);
+					if (!cameraFollowHeading)
+					{
+						if (ImGui::DragFloat3("Direction", &cameraFollowOffset.x, 0.01f, -1.0f, 1.0f))
+							cameraFollowOffset.Normalize();
+
+						ImGui::DragFloat("Distance", &cameraFollowDistance, 0.5f, 1.0f);
+					}
 				}
 			}
 		}
 
 		if (auto* wildlife = app.scene.GetComponent<ECS::WildlifeSystemComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Wildlife System Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Wildlife System Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				auto populationEdit = [](WildlifeSpawnSettings& rules)
 				{
@@ -485,7 +713,7 @@ void SidePanel::draw(Camera& camera)
 
 		if (auto* spawner = app.scene.GetComponent<ECS::WildlifeSpawnerComponent>(selectedEntity))
 		{
-			if (ImGui::CollapsingHeader("Wildlife Spawner Component", ImGuiTreeNodeFlags_DefaultOpen))
+			if (activeTab == Tab::Scene && ImGui::CollapsingHeader("Wildlife Spawner Component", ImGuiTreeNodeFlags_DefaultOpen))
 			{
 				int type = static_cast<int>(spawner->type);
 				if (ImGui::Combo("Species", &type, WildlifeTypeNames, static_cast<int>(std::size(WildlifeTypeNames))))
@@ -498,67 +726,9 @@ void SidePanel::draw(Camera& camera)
 			}
 		}
 
-		auto componentExists = [this]<typename T>()
-		{
-			for (ECS::Entity entity : app.scene.Entities())
-				if (app.scene.HasComponent<T>(entity))
-					return true;
-			return false;
-		};
-
-		const bool canAddTerrain = !componentExists.operator()<ECS::TerrainComponent>();
-		const bool canAddVegetation = !componentExists.operator()<ECS::VegetationComponent>();
-		const bool canAddGrass = !componentExists.operator()<ECS::GrassComponent>();
-		const bool canAddInstancing = !componentExists.operator()<ECS::InstancingComponent>();
-		const bool canAddRigidBody = !app.scene.HasComponent<ECS::RigidBodyComponent>(selectedEntity);
-		const bool canAddCollider = !app.scene.HasComponent<ECS::ColliderComponent>(selectedEntity);
-		const bool canAddWildlifeSystem = !componentExists.operator()<ECS::WildlifeSystemComponent>();
-		const bool canAddSpawner = !app.scene.HasComponent<ECS::WildlifeSpawnerComponent>(selectedEntity)
-			&& !app.scene.HasComponent<ECS::WildlifeSystemComponent>(selectedEntity);
-		const auto* renderComponent = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity);
-		const bool canAddAnimation = !app.scene.HasComponent<ECS::AnimationComponent>(selectedEntity)
-			&& renderComponent && renderComponent->model && renderComponent->model->skinning;
-		if ((canAddTerrain || canAddVegetation || canAddGrass || canAddInstancing || canAddRigidBody || canAddCollider || canAddAnimation
-			|| canAddWildlifeSystem || canAddSpawner)
-			&& ImGui::CollapsingHeader("Add Component"))
-		{
-			if (canAddWildlifeSystem && ImGui::Button("Wildlife System Component"))
-				app.scene.AddComponent(selectedEntity, ECS::WildlifeSystemComponent{});
-			if (canAddSpawner && ImGui::Button("Wildlife Spawner Component"))
-				app.scene.AddComponent(selectedEntity, ECS::WildlifeSpawnerComponent{});
-			if (canAddRigidBody && ImGui::Button("Rigid Body Component"))
-				app.scene.AddComponent(selectedEntity, ECS::RigidBodyComponent{});
-			if (canAddCollider && ImGui::Button("Collider Component"))
-			{
-				ECS::ColliderComponent collider;
-				if (auto* renderEntity = app.entityRenderManager.getRenderEntity(selectedEntity))
-				{
-					collider.extents = renderEntity->getBoundingBox().Extents;
-					collider.offset = renderEntity->getBoundingBox().Center;
-				}
-				if (auto* render = app.scene.GetComponent<ECS::RenderComponent>(selectedEntity))
-					collider.model = render->model;
-				app.scene.AddComponent(selectedEntity, collider);
-			}
-			if (canAddTerrain && ImGui::Button("Terrain Component"))
-				app.scene.AddComponent(selectedEntity, ECS::TerrainComponent{});
-			if (canAddVegetation && ImGui::Button("Vegetation Component"))
-				app.scene.AddComponent(selectedEntity, ECS::VegetationComponent{});
-			if (canAddGrass && ImGui::Button("Grass Component"))
-				app.scene.AddComponent(selectedEntity, ECS::GrassComponent{});
-			if (canAddInstancing && ImGui::Button("Instancing Component"))
-				app.scene.AddComponent(selectedEntity, ECS::InstancingComponent{});
-			if (canAddAnimation && ImGui::Button("Animation Component"))
-			{
-				ECS::AnimationComponent animation;
-				if (const auto& clips = renderComponent->model->skinning->skeleton->clips; !clips.empty())
-					animation.clip = clips.front().name;
-				app.scene.AddComponent(selectedEntity, animation);
-			}
-		}
 	}
 
-	if (ImGui::CollapsingHeader("Wildlife"))
+	if (activeTab == Tab::World && ImGui::CollapsingHeader("Wildlife"))
 	{
 		for (int i = 0; i < static_cast<int>(WildlifeType::Count); i++)
 		{
@@ -575,7 +745,7 @@ void SidePanel::draw(Camera& camera)
 		ImGui::TextDisabled("Population settings are on the Wildlife entity.");
 	}
 
-	if (ImGui::CollapsingHeader("Defines"))
+	if (activeTab == Tab::Rendering && ImGui::CollapsingHeader("Defines"))
 	{
 		auto knownDefines = app.resources.shaders.getKnownDefines();
 		auto setDefines = app.resources.shaderDefines.getDefines();
@@ -591,37 +761,45 @@ void SidePanel::draw(Camera& camera)
 		}
 	}
 
-	if (ImGui::CollapsingHeader("Terrain"))
+	if (activeTab == Tab::World && ImGui::CollapsingHeader("Water"))
 	{
-		static bool debugLod = false;
-		if (ImGui::Checkbox("Debug LOD", &debugLod))
-		{
-			app.resources.shaderDefines.setDefine("GRID_LOD_DEBUG", debugLod);
-		}
+		if (ImGui::Button("Draw water plane"))
+			viewportPanel.beginWaterDrawing();
 
-		static bool debugIndex = false;
-		if (ImGui::Checkbox("Debug grid Index", &debugIndex))
-		{
-			app.resources.shaderDefines.setDefine("GRID_INDEX_DEBUG", debugIndex);
-		}
-
-		static bool debugVegIndex = false;
-		if (ImGui::Checkbox("Debug vegetation Index", &debugVegIndex))
-		{
-			app.resources.shaderDefines.setDefine("CHUNK_DEBUG_COLOR", debugVegIndex);
-		}
-		
 		bool waterPaintActive = viewportPanel.getActiveTool() == waterPaintTool;
 		if (ImGui::Checkbox("Water paint mode", &waterPaintActive))
-		{
 			viewportPanel.setActiveTool(waterPaintActive ? waterPaintTool : nullptr);
-		}
 
 		if (waterPaintActive)
 		{
 			const char* modeLabel = waterPaintTool->getMode() == WaterPaintTool::Mode::Add ? "Add" : "Remove";
 			ImGui::Text("  Mode: %s", modeLabel);
 		}
+	}
+
+	if (activeTab == Tab::World && ImGui::CollapsingHeader("Spline roads"))
+	{
+		splineRoadSection.draw(*splineRoadTool, viewportPanel);
+	}
+
+	if (activeTab == Tab::Rendering && ImGui::CollapsingHeader("VGI"))
+	{
+		vgiSection.draw(app, state);
+	}
+
+	if (activeTab == Tab::Rendering && ImGui::CollapsingHeader("Debug views"))
+	{
+		static bool debugLod = false;
+		if (ImGui::Checkbox("Debug terrain LOD", &debugLod))
+			app.resources.shaderDefines.setDefine("GRID_LOD_DEBUG", debugLod);
+
+		static bool debugIndex = false;
+		if (ImGui::Checkbox("Debug terrain grid index", &debugIndex))
+			app.resources.shaderDefines.setDefine("GRID_INDEX_DEBUG", debugIndex);
+
+		static bool debugVegIndex = false;
+		if (ImGui::Checkbox("Debug vegetation index", &debugVegIndex))
+			app.resources.shaderDefines.setDefine("CHUNK_DEBUG_COLOR", debugVegIndex);
 
 		const char* viewId[] = {
 			"Default",
@@ -639,22 +817,10 @@ void SidePanel::draw(Camera& camera)
 		};
 		static int viewIdIdx = 0;
 		if (ImGui::Combo("Draw view", &viewIdIdx, viewId, std::size(viewId)))
-		{
 			((SceneRenderTask*)app.compositor->getTask("SceneRender"))->setViewOverride(viewIdValues[viewIdIdx]);
-		}
 	}
 
-	if (ImGui::CollapsingHeader("Spline roads"))
-	{
-		splineRoadSection.draw(*splineRoadTool, viewportPanel);
-	}
-
-	if (ImGui::CollapsingHeader("VGI"))
-	{
-		vgiSection.draw(app, state);
-	}
-
-	if (ImGui::CollapsingHeader("Physics"))
+	if (activeTab == Tab::World && ImGui::CollapsingHeader("Physics"))
 	{
 		static bool updatePhysics = true;
 		if (ImGui::Checkbox("Update physics", &updatePhysics))
@@ -675,31 +841,47 @@ void SidePanel::draw(Camera& camera)
 			app.physicsMgr.test();
 	}
 
-	if (ImGui::CollapsingHeader("Texture overlay"))
+	if (activeTab == Tab::Rendering && ImGui::CollapsingHeader("Texture view"))
 	{
 		textureOverlaySection.draw();
 	}
 
-	if (ImGui::CollapsingHeader("Sky"))
+	if (activeTab == Tab::World && ImGui::CollapsingHeader("Sky"))
 	{
 		skySection.draw(app, sceneEnvironment);
 	}
 
-	if (ImGui::CollapsingHeader("Interaction"))
+	if (activeTab == Tab::Scene)
 	{
-		const char* modes[] = { "Editor", "Motorbike", "Walking (1st Person)", "Walking (3rd Person)" };
-		int currentMode = (int)state.interactionMode;
-
-		if (ImGui::Combo("Mode", &currentMode, modes, std::size(modes)))
+		ImGui::EndChild();
+		if (!selection.empty() && selection.isEcsEntity(selection.back()))
+			drawAddComponent(selection.back().entity);
+		else
 		{
-			state.interactionMode = (InteractionMode)currentMode;
-			state.interactionModeChanged = true;
+			ImGui::BeginDisabled();
+			ImGui::Button("Add Component", ImVec2(-1, 0));
+			ImGui::EndDisabled();
 		}
+	}
 
-		if (state.interactionMode == InteractionMode::WalkingFirstPerson || state.interactionMode == InteractionMode::WalkingThirdPerson)
+	ImGui::EndChild();
+	ImGui::Separator();
+	if (selection.empty())
+		ImGui::TextDisabled("No selection");
+	else if (selection.size() > 1)
+		ImGui::Text("%zu objects selected", selection.size());
+	else
+	{
+		const auto& selected = selection.back();
+		std::string selectedName = "Unnamed";
+		if (selection.isEcsEntity(selected))
 		{
-			ImGui::Checkbox("Show player body", &state.showPlayerBody);
+			if (auto* name = app.scene.GetComponent<ECS::NameComponent>(selected.entity))
+				selectedName = name->name;
 		}
+		else if (auto object = selection.getObject(selected))
+			selectedName = object.getName();
+		ImGui::Text("Selected: %s", selectedName.c_str());
 	}
 
 	ImGui::End();

@@ -58,7 +58,7 @@ public:
 	void initialize(const TargetWindow& window, const InitParams& appParams = InitParams{});
 
 	void beginRendering(std::function<bool(float)>);
-	void renderFrame(Camera& camera);
+	void renderFrame(Camera& camera, const std::function<void()>& afterWildlifeUpdate = {});
 	HRESULT present();
 
 	void loadScene();

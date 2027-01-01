@@ -6,7 +6,6 @@
 #include "ApplicationCore.h"
 #include "ImGuizmo.h"
 #include "imnodes/imnodes.h"
-#include "Utils/SystemUtils.h"
 
 Editor::Editor(ApplicationCore& a, ImguiPanelViewport& v) : app(a), renderer(a.renderSystem.core), renderPanelViewport(v),
 	selection(a),
@@ -105,6 +104,11 @@ void Editor::resetViewportOutput()
 	viewportPanel.resetOutputDescriptor();
 }
 
+void Editor::updateCamera(Camera& camera)
+{
+	sidePanel.updateCamera(camera);
+}
+
 void Editor::render(Camera& camera)
 {
 	auto marker = renderer.StartCommandList(commands, srvDescHeap);
@@ -167,39 +171,10 @@ void Editor::reset()
 	viewportPanel.reset();
 }
 
-extern std::vector<float> bikeDistances;
-
 void Editor::prepareElements(Camera& camera)
 {
 	ImGui::Begin("Runtime");
-
-	if (!bikeDistances.empty())
-	{
-		if (bikeDistances.size() > 100)
-			bikeDistances.erase(bikeDistances.begin(), bikeDistances.begin() + bikeDistances.size() - 100);
-
-		float dmax = 0.1f;
-		for (auto f : bikeDistances)
-		{
-			if (f > dmax)
-				dmax = f;
-		}
-
-		//ImGui::PlotLines("Frame Times", bikeDistances.data(), (int)bikeDistances.size());
-		ImGui::PlotHistogram("Histogram", bikeDistances.data(), (int)bikeDistances.size(), 0, NULL, 0.0f, dmax, ImVec2(0, 80.0f));
-	}
-
-	ImGui::Text("%.1f FPS (%.2f ms)", ImGui::GetIO().Framerate, 1000.0f / ImGui::GetIO().Framerate);
-	ImGui::SameLine();
-
-	static const char* LimitNames[] = { "None", "Light", "Heavy" };
-	ImGui::PushItemWidth(150.0f);
-	ImGui::SliderInt("Limit framerate", (int*) &state.limitFrameRate, 0, 2, LimitNames[state.limitFrameRate]);
-	ImGui::PopItemWidth();
-
-	ImGui::Text("VRAM used %uMB", GetGpuMemoryUsage());
-	ImGui::Text("RAM used %uMB", GetSystemMemoryUsage());
-
+	sidePanel.drawRuntimePanel(camera);
 	ImGui::End();
 
 	ImGui::Begin("Assets");

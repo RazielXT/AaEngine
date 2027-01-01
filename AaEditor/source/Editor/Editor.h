@@ -25,6 +25,7 @@ public:
 	void updateViewportSize();
 	void resetViewportOutput();
 
+	void updateCamera(Camera& camera);
 	void render(Camera& camera);
 
 	void deinit();

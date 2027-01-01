@@ -123,7 +123,7 @@ public:
 					playerPosition = motorcycle->getPosition();
 				app.wildlifeSystem.setPlayerPosition(playerPosition);
 
-				app.renderFrame(camera);
+				app.renderFrame(camera, [this] { editorUi.updateCamera(camera); });
 
 				editorUi.render(camera);
 
@@ -434,6 +434,9 @@ public:
 
 	bool mouseWheel(float change) override
 	{
+		if (!isPlayMode() && !editorUi.isRendererHovered())
+			return false;
+
 		bool handled = false;
 		if (activeCameraHandler)
 			handled = activeCameraHandler->mouseWheel(change) || handled;

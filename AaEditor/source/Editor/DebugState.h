@@ -31,6 +31,6 @@ struct DebugState
 
 	InteractionMode interactionMode = InteractionMode::Editor;
 	bool interactionModeChanged = false;
-	bool showPlayerBody = false;
+	bool showPlayerBody = true;
 	std::optional<std::pair<std::string, bool>> compositorDefine;
 };

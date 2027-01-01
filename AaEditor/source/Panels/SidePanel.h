@@ -4,6 +4,7 @@
 #include "SidePanelSections/SplineRoadSection.h"
 #include "SidePanelSections/TextureOverlaySection.h"
 #include "SidePanelSections/VgiSection.h"
+#include "ECS/Components.h"
 #include "SceneState.h"
 
 #include <memory>
@@ -25,8 +26,12 @@ public:
 	~SidePanel();
 
 	void draw(Camera& camera);
+	void drawRuntimePanel(Camera& camera);
+	void updateCamera(Camera& camera);
 
 private:
+
+	void drawAddComponent(ECS::Entity entity);
 
 	ApplicationCore& app;
 	EditorSelection& selection;
@@ -40,4 +45,12 @@ private:
 	SplineRoadSection splineRoadSection;
 	SceneState::Environment sceneEnvironment;
 	std::unique_ptr<SplineRoadTool> splineRoadTool;
+
+	bool cameraFollow = false;
+	bool cameraFollowHeading = false;
+	float cameraFollowDistance = 2.0f;
+	Vector3 cameraFollowOffset{ 0, 1, 0 };
+	Vector3 cameraFollowPreviousPosition{};
+	Vector3 cameraFollowHeadingDirection{ 0, 0, 1 };
+	ECS::Entity cameraFollowEntity{};
 };

@@ -35,13 +35,13 @@ AnimationSystem::~AnimationSystem()
 bool AnimationSystem::play(ECS::Entity entity, std::string_view clip, bool loop)
 {
 	auto* instance = getOrCreate(entity);
-	return instance && instance->animator->play(clip, loop);
+	return instance && instance->animator->play(clip, loop, getClipSpeed(entity, clip));
 }
 
 bool AnimationSystem::crossFade(ECS::Entity entity, std::string_view clip, float duration, bool loop)
 {
 	auto* instance = getOrCreate(entity);
-	return instance && instance->animator->crossFade(clip, duration, loop);
+	return instance && instance->animator->crossFade(clip, duration, loop, getClipSpeed(entity, clip));
 }
 
 void AnimationSystem::stop(ECS::Entity entity, float fadeDuration)
@@ -54,6 +54,39 @@ void AnimationSystem::setSpeed(ECS::Entity entity, float speed)
 {
 	if (auto* instance = getOrCreate(entity))
 		instance->animator->setSpeed(speed);
+}
+
+void AnimationSystem::setClipSpeed(ECS::Entity entity, std::string_view clip, float speed)
+{
+	if (auto* component = scene.GetComponent<ECS::AnimationComponent>(entity))
+	{
+		if (speed == 1.0f)
+		{
+			if (auto it = component->clipSpeeds.find(clip); it != component->clipSpeeds.end())
+				component->clipSpeeds.erase(it);
+		}
+		else
+			component->clipSpeeds[std::string(clip)] = speed;
+	}
+
+	if (auto* instance = find(entity))
+		instance->animator->setClipSpeed(clip, speed);
+}
+
+float AnimationSystem::getClipSpeed(ECS::Entity entity, std::string_view clip) const
+{
+	if (const auto* component = scene.GetComponent<ECS::AnimationComponent>(entity))
+		return getClipSpeed(*component, clip);
+
+	return 1.0f;
+}
+
+float AnimationSystem::getClipSpeed(const ECS::AnimationComponent& component, std::string_view clip)
+{
+	if (const auto it = component.clipSpeeds.find(clip); it != component.clipSpeeds.end())
+		return it->second;
+
+	return 1.0f;
 }
 
 SkeletalAnimation::Animator* AnimationSystem::getAnimator(ECS::Entity entity)
@@ -150,6 +183,7 @@ void AnimationSystem::destroy(ECS::Entity entity)
 
 void AnimationSystem::applyComponent(Instance& instance, const ECS::AnimationComponent& component)
 {
+	const float clipSpeed = getClipSpeed(component, component.clip);
 	if (component.clip != instance.appliedClip || component.loop != instance.appliedLoop)
 	{
 		if (component.clip.empty())
@@ -158,11 +192,15 @@ void AnimationSystem::applyComponent(Instance& instance, const ECS::AnimationCom
 		{
 			// The first clip starts immediately instead of fading in from the bind pose.
 			const float fade = instance.appliedClip.empty() ? 0.f : component.crossFadeDuration;
-			instance.animator->crossFade(component.clip, fade, component.loop);
+			instance.animator->crossFade(component.clip, fade, component.loop, clipSpeed);
 		}
 
 		instance.appliedClip = component.clip;
 		instance.appliedLoop = component.loop;
+	}
+	else if (!component.clip.empty())
+	{
+		instance.animator->setClipSpeed(component.clip, clipSpeed);
 	}
 
 	instance.animator->setSpeed(component.speed);

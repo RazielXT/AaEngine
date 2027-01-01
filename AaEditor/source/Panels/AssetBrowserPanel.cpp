@@ -44,7 +44,7 @@ AssetBrowserPanel::AssetBrowserPanel()
 
 void AssetBrowserPanel::lookupAssets()
 {
-	for (auto& file : FindFilesRecursive(SCENE_DIRECTORY, { ".scene" , ".gltf", ".prefab" }))
+	for (auto& file : FindFilesRecursive(SCENE_DIRECTORY, { ".scene" , ".gltf", ".glb", ".prefab" }))
 	{
 		AssetItem asset;
 		asset.path = file.string();

@@ -23,6 +23,9 @@ public:
 	bool crossFade(ECS::Entity entity, std::string_view clip, float duration, bool loop = true);
 	void stop(ECS::Entity entity, float fadeDuration = 0.f);
 	void setSpeed(ECS::Entity entity, float speed);
+	void setClipSpeed(ECS::Entity entity, std::string_view clip, float speed);
+	float getClipSpeed(ECS::Entity entity, std::string_view clip) const;
+	static float getClipSpeed(const ECS::AnimationComponent& component, std::string_view clip);
 
 	SkeletalAnimation::Animator* getAnimator(ECS::Entity entity);
 

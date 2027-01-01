@@ -41,7 +41,7 @@ struct BirdSettings
 {
 	WildlifeSpawnSettings spawn{ true, 6, 25.0f, 90.0f, 140.0f, 2.0f };
 
-	float scale = 0.3f;
+	float scale = 1.0f;
 	float flyingSpawnChance = 0.5f;
 	float minFlightHeight = 8.0f;
 	float maxFlightHeight = 30.0f;

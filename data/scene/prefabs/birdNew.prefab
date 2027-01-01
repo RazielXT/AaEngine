@@ -1,0 +1,6 @@
+object Bird
+{
+	material bird
+	model meshes/animatedCrow.gltf
+	startAnimation flight
+}

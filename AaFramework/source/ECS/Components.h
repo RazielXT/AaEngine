@@ -4,6 +4,8 @@
 #include "Scene/RenderWorld.h"
 #include "../Wildlife/WildlifeSettings.h"
 
+#include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -123,6 +125,8 @@ namespace ECS
 		bool loop = true;
 		float speed = 1.0f;
 		float crossFadeDuration = 0.25f;
+		// Per-clip base playback speeds (defaults to 1.0), multiplied by speed.
+		std::map<std::string, float, std::less<>> clipSpeeds;
 	};
 
 	// Scene-wide wildlife population around the camera.

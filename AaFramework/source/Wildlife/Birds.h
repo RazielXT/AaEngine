@@ -39,6 +39,7 @@ private:
 		float pitch{};
 		float roll{};
 		float clipTimer{};
+		float baseAnimationSpeed = 1.0f;
 		std::string_view clip;
 	};
 
@@ -55,12 +56,10 @@ private:
 	Vector3 nextWaypoint(const Bird& bird, Vector3 from, Vector3 heading, const WildlifeContext& context) const;
 	// Smoothly turns toward the travel direction, banking while airborne.
 	void orient(Bird& bird, Vector3 direction, float pitchScale, const WildlifeContext& context) const;
-	void setClip(Bird& bird, std::string_view clip, bool loop, const WildlifeContext& context) const;
+	void setClip(Bird& bird, std::string_view clip, bool loop, const WildlifeContext& context, float speedScale = 1.0f) const;
 	void apply(const Bird& bird, const WildlifeContext& context) const;
 	const Vector3* findThreat(Vector3 position, float distance, const WildlifeContext& context) const;
 
 	VertexBufferModel* model{};
 	MaterialInstance* material{};
-	// Height of the model origin above its feet, in unscaled mesh units.
-	float footOffset{};
 };

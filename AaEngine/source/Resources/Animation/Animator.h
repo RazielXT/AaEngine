@@ -19,6 +19,7 @@ namespace SkeletalAnimation
 
 		void setSpeed(float speed);
 		float getSpeed() const;
+		bool setClipSpeed(std::string_view clip, float speed);
 		bool isPlaying(std::string_view clip) const;
 
 		void update(float deltaTime);

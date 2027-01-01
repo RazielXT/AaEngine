@@ -62,6 +62,20 @@ namespace SkeletalAnimation
 		return globalSpeed;
 	}
 
+	bool Animator::setClipSpeed(std::string_view clipName, float speed)
+	{
+		bool found = false;
+		for (auto& layer : layers)
+		{
+			if (layer.clip->name == clipName)
+			{
+				layer.speed = speed;
+				found = true;
+			}
+		}
+		return found;
+	}
+
 	bool Animator::isPlaying(std::string_view clipName) const
 	{
 		for (const auto& layer : layers)

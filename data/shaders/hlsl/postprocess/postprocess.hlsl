@@ -101,6 +101,24 @@ float4 PSBloomUpscale(VS_OUTPUT input) : SV_TARGET
 	return max(color, color2);
 }
 
+float4 PSInitializeBloom(VS_OUTPUT input) : SV_TARGET
+{
+	float offset = 0.25f;
+	float4 color = colorMap.Sample(LinearSampler, input.TexCoord + ViewportSizeInverse * float2(offset, offset));
+	color += colorMap.Sample(LinearSampler, input.TexCoord + ViewportSizeInverse * float2(-offset,offset));
+	color += colorMap.Sample(LinearSampler, input.TexCoord + ViewportSizeInverse * float2(offset,-offset));
+	color += colorMap.Sample(LinearSampler, input.TexCoord + ViewportSizeInverse * float2(-offset,-offset));
+	color /= 4.f;
+
+	float colorAvg = length(color.rgb);
+	float exposure = colorMap2.Load(int3(0,0,0)).r;
+	float w = saturate(colorAvg / exposure);
+	
+	color.rgb *= smoothstep(0, 0.1, colorAvg);
+	
+	return color;
+}
+
 float4 PSBlurX(VS_OUTPUT input) : SV_TARGET
 {
 	float4 color = colorMap.Sample(LinearSampler, input.TexCoord);

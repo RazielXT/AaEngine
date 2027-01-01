@@ -2,11 +2,22 @@
 #include "Resources/Shader/ShaderLibrary.h"
 #include "Scene/Camera.h"
 #include "ResourceUploadBatch.h"
+#include <algorithm>
 
 static constexpr UINT CascadesCount = 4;
 // Rays per half-res pixel per frame, all traced together. 1-2 stratify in azimuth halves,
 // 4 and more in quadrants (multiples of 4 keep every quadrant equally sampled). Max 255.
-static constexpr UINT RayCount = 16;
+static UINT configuredRayCount = 16;
+
+void DeferredVrtComputeTask::setRayCount(UINT count)
+{
+	configuredRayCount = std::clamp(count, 1u, 255u);
+}
+
+UINT DeferredVrtComputeTask::getRayCount()
+{
+	return configuredRayCount;
+}
 
 DeferredVrtComputeTask::DeferredVrtComputeTask(RenderProvider provider, RenderWorld& renderWorld) : CompositorTask(provider, renderWorld)
 {
@@ -66,22 +77,12 @@ void DeferredVrtComputeTask::initializeResources(CompositorPass& pass)
 	sceneVoxelInfo = provider.resources.shaderBuffers.GetCbufferResource("SceneVoxelInfo");
 
 	pixelCount = output.texture->width * output.texture->height;
-	maxRays = pixelCount * RayCount;
-	UINT rayQueueSize = maxRays * sizeof(RayData);
-	UINT rayResultsSize = maxRays * sizeof(RayResult);
 	UINT accumulatedResultsSize = pixelCount * sizeof(AccumulatedResult);
 
-	rayQueues[0] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
-	rayQueues[0]->SetName(L"DeferredVRT RayQueue 0");
-	rayQueues[1] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
-	rayQueues[1]->SetName(L"DeferredVRT RayQueue 1");
-	rayQueues[2] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
-	rayQueues[2]->SetName(L"DeferredVRT RayQueue CoarseHit");
+	createRayBuffers(configuredRayCount);
 
 	queueState = provider.resources.shaderBuffers.CreateStructuredBuffer(sizeof(UINT) * 4);
 	queueState->SetName(L"DeferredVRT QueueState");
-	rayResults = provider.resources.shaderBuffers.CreateStructuredBuffer(rayResultsSize);
-	rayResults->SetName(L"DeferredVRT RayResults");
 	accumulatedResults = provider.resources.shaderBuffers.CreateStructuredBuffer(accumulatedResultsSize);
 	accumulatedResults->SetName(L"DeferredVRT AccumulatedResults");
 
@@ -100,6 +101,27 @@ void DeferredVrtComputeTask::initializeResources(CompositorPass& pass)
 	dispatchArgs[2]->SetName(L"DeferredVRT DispatchArgs CoarseHit");
 
 	buffersNeedInitialTransition = true;
+}
+
+void DeferredVrtComputeTask::createRayBuffers(UINT count)
+{
+	rayCount = count;
+	maxRays = pixelCount * rayCount;
+	UINT rayQueueSize = maxRays * sizeof(RayData);
+	UINT rayResultsSize = maxRays * sizeof(RayResult);
+
+	rayQueues[0] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
+	rayQueues[0]->SetName(L"DeferredVRT RayQueue 0");
+	rayQueues[1] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
+	rayQueues[1]->SetName(L"DeferredVRT RayQueue 1");
+	rayQueues[2] = provider.resources.shaderBuffers.CreateStructuredBuffer(rayQueueSize);
+	rayQueues[2]->SetName(L"DeferredVRT RayQueue CoarseHit");
+
+	rayResults = provider.resources.shaderBuffers.CreateStructuredBuffer(rayResultsSize);
+	rayResults->SetName(L"DeferredVRT RayResults");
+
+	reservoirHistoryValid = false;
+	rayBuffersNeedInitialTransition = true;
 }
 
 void DeferredVrtComputeTask::createDispatchCommandSignature()
@@ -147,11 +169,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 
 	if (buffersNeedInitialTransition)
 	{
-		transitionBuffer(commands.commandList, rayQueues[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-		transitionBuffer(commands.commandList, rayQueues[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-		transitionBuffer(commands.commandList, rayQueues[2].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		transitionBuffer(commands.commandList, queueState.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
-		transitionBuffer(commands.commandList, rayResults.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		transitionBuffer(commands.commandList, accumulatedResults.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		transitionBuffer(commands.commandList, reservoirs[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		transitionBuffer(commands.commandList, reservoirs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -159,6 +177,21 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 		transitionBuffer(commands.commandList, dispatchArgs[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		transitionBuffer(commands.commandList, dispatchArgs[2].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 		buffersNeedInitialTransition = false;
+	}
+
+	if (rayCount != configuredRayCount)
+	{
+		provider.renderSystem.core.WaitForAllFrames();
+		createRayBuffers(configuredRayCount);
+	}
+
+	if (rayBuffersNeedInitialTransition)
+	{
+		transitionBuffer(commands.commandList, rayQueues[0].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		transitionBuffer(commands.commandList, rayQueues[1].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		transitionBuffer(commands.commandList, rayQueues[2].Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		transitionBuffer(commands.commandList, rayResults.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+		rayBuffersNeedInitialTransition = false;
 	}
 
 	Matrix invViewProjection;
@@ -172,7 +205,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	generateParams.ViewportSize = { output.texture->width, output.texture->height };
 	generateParams.TexIdNormal = normal.texture->view.srvHeapIndex;
 	generateParams.TexIdDepth = depth.texture->view.srvHeapIndex;
-	generateParams.RayCount = RayCount;
+	generateParams.RayCount = rayCount;
 	generateParams.OutputQueueIndex = 0;
 
 	marker.move("VgiGenerateRays", PixColor::CompositorCompute);
@@ -232,7 +265,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 			coarseParams.BypassQueueIndex = outputIndex;
 			coarseParams.IsLastCascade = cascade == CascadesCount - 1;
 			coarseParams.CoarseMip = 3;
-			coarseParams.RayCount = RayCount;
+			coarseParams.RayCount = rayCount;
 
 			coarseTraceRayCS.dispatchIndirect(commands.commandList, dispatchCommandSignature.Get(), coarseParams, sceneVoxelInfo.data[provider.params.frameIndex]->GpuAddress(), rayQueues[inputIndex].Get(), rayQueues[fineIndex].Get(), rayQueues[outputIndex].Get(), rayResults.Get(), queueState.Get(), dispatchArgs[fineIndex].Get(), dispatchArgs[outputIndex].Get(), dispatchArgs[inputIndex].Get());
 			uavBarrier(commands.commandList, rayQueues[fineIndex].Get());
@@ -263,7 +296,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 		traceParams.InputQueueIndex = traceInputIndex;
 		traceParams.OutputQueueIndex = outputIndex;
 		traceParams.IsLastCascade = cascade == CascadesCount - 1;
-		traceParams.RayCount = RayCount;
+		traceParams.RayCount = rayCount;
 
 		traceRayCS.dispatchIndirect(commands.commandList, dispatchCommandSignature.Get(), traceParams, sceneVoxelInfo.data[provider.params.frameIndex]->GpuAddress(), rayQueues[traceInputIndex].Get(), rayQueues[outputIndex].Get(), rayResults.Get(), queueState.Get(), dispatchArgs[outputIndex].Get(), dispatchArgs[traceInputIndex].Get());
 		uavBarrier(commands.commandList, rayQueues[outputIndex].Get());
@@ -297,7 +330,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	collectParams.ViewportSize = { output.texture->width, output.texture->height };
 	collectParams.TexIdNormal = normal.texture->view.srvHeapIndex;
 	collectParams.TexIdDepth = depth.texture->view.srvHeapIndex;
-	collectParams.RayCount = RayCount;
+	collectParams.RayCount = rayCount;
 	collectParams.FrameCounter = provider.params.frameCounter;
 	collectRaysCS.dispatch(commands.commandList, collectParams, skyBuffer.data[provider.params.frameIndex]->GpuAddress(), rayResults.Get(), accumulatedResults.Get(), reservoirs[reservoirIndex].Get());
 	uavBarrier(commands.commandList, accumulatedResults.Get());
@@ -315,7 +348,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	temporalParams.TexIdMotion = motion.texture->view.srvHeapIndex;
 	temporalParams.TexIdAge = age.texture->view.srvHeapIndex;
 	temporalParams.ResIdOutput = output.texture->view.uavHeapIndex;
-	temporalParams.RayCount = RayCount;
+	temporalParams.RayCount = rayCount;
 	temporalParams.FrameCounter = provider.params.frameCounter;
 	temporalParams.HistoryValid = reservoirHistoryValid;
 	temporalParams.TexIdDepthPrev = depthPrev.texture->view.srvHeapIndex;
@@ -337,7 +370,7 @@ void DeferredVrtComputeTask::recordCommands(RenderContext& ctx, CommandsData& co
 	spatialParams.TexIdNormal = normal.texture->view.srvHeapIndex;
 	spatialParams.TexIdDepth = depth.texture->view.srvHeapIndex;
 	spatialParams.ResIdOutput = output.texture->view.uavHeapIndex;
-	spatialParams.RayCount = RayCount;
+	spatialParams.RayCount = rayCount;
 	spatialParams.FrameCounter = provider.params.frameCounter;
 	restirSpatialCS.dispatch(commands.commandList, spatialParams, reservoirs[reservoirIndex].Get(), accumulatedResults.Get());
 

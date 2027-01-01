@@ -15,6 +15,9 @@ public:
 
 	Execution getExecution(CompositorPass&) const override { return { RecordMode::Inline, Queue::Graphics }; }
 
+	static void setRayCount(UINT count);
+	static UINT getRayCount();
+
 private:
 	struct RayData
 	{
@@ -71,14 +74,17 @@ private:
 	TextureStatePair normalPrev;
 	TextureStatePair output;
 	UINT pixelCount = 0;
+	UINT rayCount = 0;
 	UINT maxRays = 0;
 	UINT blueNoiseTexId = 0;
 	UINT reservoirIndex = 0;
 	bool reservoirHistoryValid = false;
 	bool buffersNeedInitialTransition = false;
+	bool rayBuffersNeedInitialTransition = false;
 
 	void loadBlueNoise();
 	void initializeResources(CompositorPass& pass);
+	void createRayBuffers(UINT count);
 	void createDispatchCommandSignature();
 	void transitionBuffer(ID3D12GraphicsCommandList* commandList, ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after);
 	void uavBarrier(ID3D12GraphicsCommandList* commandList, ID3D12Resource* resource);

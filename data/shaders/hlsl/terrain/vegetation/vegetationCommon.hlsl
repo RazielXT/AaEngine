@@ -27,6 +27,10 @@ struct VegetationType
 	float maxScale;
 	uint voxelizationBucket;
 	uint padding;
+	float shadowStart;
+	float shadowEnd;
+	float shadowVariation;
+	uint castsImpostorShadows;
 };
 
 struct SubgroupMeta

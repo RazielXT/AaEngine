@@ -21,7 +21,7 @@ struct GeometryViews
 	static constexpr UINT count = sizeof...(Views);
 
 	EntityGeometry viewGeometries[count];
-	GeometryViewVariants variants;
+	GeometryViewVariants variants{};
 
 	constexpr GeometryViews()
 	{
@@ -62,6 +62,7 @@ struct EntityGeometry
 
 	D3D12_GPU_VIRTUAL_ADDRESS geometryCustomBuffer{};
 	D3D12_GPU_VIRTUAL_ADDRESS geometryRedirectBuffer{};
+	D3D12_GPU_VIRTUAL_ADDRESS geometryRangesBuffer{};
 
 	std::optional<UINT> instanceIdsHeapIndex;
 	UINT instanceIdsOffset{};

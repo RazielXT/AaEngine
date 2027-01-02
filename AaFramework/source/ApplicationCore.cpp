@@ -405,6 +405,8 @@ void ApplicationCore::loadScene()
 			pineType.fadeOut = { 650, 700 };
 			pineType.minScale = 9 / pineMeshHeight;
 			pineType.maxScale = 24 / pineMeshHeight;
+			pineType.impostor->shadowFade = VegetationDistanceRange{ 550, 650 };
+			pineType.impostor->shadowDistanceVariation = 50;
 
 			/*VegetationTypeDefinition oakType;
 			oakType.name = "Oak";
@@ -433,6 +435,8 @@ void ApplicationCore::loadScene()
 				{ pineBounds.Center.x, pineBounds.Center.y + pineMeshHeight * 0.05f, pineBounds.Center.z },
 				{ pineBounds.Extents.x * 0.8f, pineMeshHeight * 0.7f, pineBounds.Extents.z * 0.8f }));
 			//pineType.voxelizationParts.push_back(canopyProxy({ 0, 0.65f, 0 }, { 0.5f, 0.7f, 0.5f }));
+			const float farEnd = Vegetation::getMaximumFarFadeDistance(pineType, terrain.params);
+			pineType.impostor->farFadeOut = VegetationDistanceRange{ farEnd - 50, farEnd };
 
 			VegetationLayerDefinition forest;
 			forest.name = "Forest";

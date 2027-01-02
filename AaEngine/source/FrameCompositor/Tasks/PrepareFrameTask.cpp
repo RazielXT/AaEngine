@@ -6,6 +6,7 @@
 #include "RenderObject/Terrain/ProgressiveTerrain.h"
 #include "RenderObject/Vegetation/Vegetation.h"
 #include "Scene/EntityInstancing.h"
+#include "RenderCore/Voxels/anisoSeparate/AnisoSeparateVoxelization.h"
 
 PrepareFrameTask::PrepareFrameTask(RenderProvider provider, RenderWorld& w, ShadowMaps& shadows) : shadowMaps(shadows), CompositorTask(provider, w)
 {
@@ -70,7 +71,13 @@ void PrepareFrameTask::recordCommands(RenderContext& ctx, CommandsData& cmd, Com
 			for (UINT i = 0; i < _countof(shadowMaps.cascades); ++i)
 				if (shadowMaps.cascades[i].update)
 					vegetation->updateCulling(cmd.commandList, shadowMaps.cascades[i].camera, *ctx.camera, *terrain, i + 1);
-			vegetation->updateCulling(cmd.commandList, *ctx.camera, *ctx.camera, *terrain, Vegetation::VoxelizationView);
+			constexpr float voxelExtent = AnisoSeparateVoxelization::CascadeExtends[AnisoSeparateVoxelization::CascadesCount - 1];
+			ShadowMap voxelShadow;
+			voxelShadow.texture.width = 256;
+			shadowMaps.updateShadowMap(voxelShadow, ctx.camera->getPosition(), voxelExtent * 1.5f);
+			// The voxel centers are snapped; include one outer-cascade texel around the camera-centered box.
+			vegetation->updateCulling(cmd.commandList, voxelShadow.camera, *ctx.camera, *terrain,
+				Vegetation::VoxelizationView, voxelExtent + voxelExtent * 2 / AnisoSeparateVoxelCascade::VoxelSize);
 		}
 		if (grass)
 			grass->update(cmd.commandList, *ctx.camera, *terrain);

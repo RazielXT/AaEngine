@@ -60,6 +60,7 @@ public:
 
 	D3D12_GPU_VIRTUAL_ADDRESS getGeometryBuffer() const;
 	D3D12_GPU_VIRTUAL_ADDRESS getGeometryRedirectBuffer() const;
+	D3D12_GPU_VIRTUAL_ADDRESS getGeometryRangesBuffer() const;
 	D3D12_GPU_VIRTUAL_ADDRESS getBonesBuffer() const;
 	D3D12_GPU_VIRTUAL_ADDRESS getPreviousBonesBuffer() const;
 

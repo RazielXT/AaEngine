@@ -37,6 +37,10 @@ namespace
 		float maxScale;
 		UINT voxelizationBucket = UINT_MAX;
 		UINT padding{};
+		float shadowStart{};
+		float shadowEnd{};
+		float shadowVariation{};
+		UINT castsImpostorShadows = 1;
 	};
 	struct SubgroupMeta
 	{
@@ -51,9 +55,9 @@ namespace
 	};
 	struct BucketRange { UINT offset, count, cursor, padding; };
 	struct VisibleVegetation { UINT instanceIndex, fade; };
-	static_assert(sizeof(VegetationInfo) == 32 && sizeof(VegetationType) == 80);
+	static_assert(sizeof(VegetationInfo) == 32 && sizeof(VegetationType) == 96);
 	static_assert(sizeof(SubgroupMeta) == 32 && sizeof(BucketRange) == 16 && sizeof(VisibleVegetation) == 8);
-	static_assert(sizeof(VegetationFindComputeShader::Input) == 64 && sizeof(VegetationUpdateComputeShader::Input) == 128);
+	static_assert(sizeof(VegetationFindComputeShader::Input) == 64 && sizeof(VegetationUpdateComputeShader::Input) == 144);
 	constexpr UINT InvalidBucket = UINT_MAX;
 
 	void require(bool valid, const std::string& message)
@@ -135,18 +139,20 @@ void Vegetation::setLayers(std::vector<VegetationLayerDefinition> value)
 void Vegetation::enableUpdating(bool enabled)
 {
 	updatingEnabled = enabled;
+	if (farVegetation)
+		farVegetation->enableUpdating(enabled);
 }
 
 void Vegetation::clear()
 {
-	for (auto& row : tiles)
-		for (auto& tile : row)
-			tile = {};
+	tiles.clear();
+	farVegetation.reset();
 	entities.clear();
 	draws.clear();
 	layers.clear();
 	infoBuffer.Reset();
 	typeBuffer.Reset();
+	placementTypeBuffer.Reset();
 	subgroupMetaBuffer.Reset();
 	commandBuffer.Reset();
 	commandInfoBuffer.Reset();
@@ -154,7 +160,7 @@ void Vegetation::clear()
 	for (auto& visible : visibleBuffer)
 		visible.Reset();
 	bucketCount = typeCount = subgroupCount = 0;
-	boundsPadding = maxDistance = 0;
+	boundsPadding = maxDistance = maxShadowDistance = 0;
 	placementReady = false;
 }
 
@@ -165,6 +171,39 @@ void Vegetation::detach(RenderWorld& world)
 	clear();
 }
 
+float Vegetation::getMaximumFarFadeDistance(const VegetationTypeDefinition& type, const TerrainGridParams& terrain)
+{
+	require(type.impostor.has_value(), type.name + " needs an impostor for far residency");
+	BoundingBox bounds{};
+	bool hasBounds = false;
+	auto merge = [&](const BoundingBox& value)
+	{
+		if (hasBounds)
+			BoundingBox::CreateMerged(bounds, bounds, value);
+		else
+			bounds = value;
+		hasBounds = true;
+	};
+	auto partBounds = [&](const VegetationMeshPart& part)
+	{
+		require(part.model != nullptr, type.name + " has an invalid mesh part");
+		BoundingBox value;
+		part.model->bbox.Transform(value, part.transform.createWorldMatrix());
+		merge(value);
+	};
+	for (const auto& lod : type.meshLods)
+		for (const auto& part : lod.parts)
+			partBounds(part);
+	const float radius = type.impostor->getQuadSize() * std::sqrt(0.5f);
+	merge({ type.impostor->center, { radius, radius, radius } });
+	for (const auto& part : type.voxelizationParts)
+		partBounds(part);
+	const float padding = (Vector3(bounds.Center).Length() + Vector3(bounds.Extents).Length()) * type.maxScale;
+	const float maximum = (FarGridSize * 0.5f - 0.5f) * terrain.tileSize / ChunksPerTerrainTile - padding - 1;
+	require(std::isfinite(maximum) && maximum > 0, type.name + " has no safe far coverage");
+	return maximum;
+}
+
 void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, GraphicsResources& resources,
 	ResourceUploadBatch& batch, const ProgressiveTerrain& terrain)
 {
@@ -172,12 +211,15 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 	if (definitions.empty())
 		return;
 	require(commandSignature != nullptr, "initialize before creating layers");
-	require(definitions.size() <= std::numeric_limits<UINT>::max() / (MaxTotalItems * sizeof(VegetationInfo)),
+	const UINT layerSubgroups = chunksPerLayer() * SubgroupCount;
+	const UINT layerCapacity = layerSubgroups * MaxItemsPerSubgroup;
+	require(definitions.size() <= std::numeric_limits<UINT>::max() / (layerCapacity * sizeof(VegetationInfo)),
 		"placement capacity exceeds the buffer size limit");
-	require(definitions.size() <= D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION / TotalSubgroups,
+	require(definitions.size() <= D3D12_CS_DISPATCH_MAX_THREAD_GROUPS_PER_DIMENSION / layerSubgroups,
 		"placement layers exceed the culling dispatch limit");
 	const float chunkSize = terrain.params.tileSize / ChunksPerTerrainTile;
 	const float guaranteedReach = (VegGridSize * 0.5f - 0.5f) * chunkSize;
+	const float farReach = (FarGridSize * 0.5f - 0.5f) * chunkSize;
 	std::vector<VegetationType> types;
 	std::vector<XMUINT2> commandInfo;
 	for (UINT layerIndex = 0; layerIndex < definitions.size(); ++layerIndex)
@@ -187,11 +229,16 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 		Layer layer;
 		layer.typeBase = static_cast<UINT>(types.size());
 		layer.typeCount = static_cast<UINT>(definition.types.size());
-		layer.placement = std::make_unique<VegetationFindComputeShader>();
-		auto shader = resources.shaders.getShader(placementKey(definition.placementShader), ShaderType::Compute, definition.placementShader);
-		require(shader && shader->blob, "could not compile placement for " + definition.name);
-		layer.placement->init(*renderSystem.core.device, *shader);
-		layers.push_back(std::move(layer));
+		layer.definitionIndex = layerIndex;
+		if (!farTier || std::any_of(definition.types.begin(), definition.types.end(),
+			[](const auto& type) { return type.impostor && type.impostor->farFadeOut.has_value(); }))
+		{
+			layer.placement = std::make_unique<VegetationFindComputeShader>();
+			auto shader = resources.shaders.getShader(placementKey(definition.placementShader), ShaderType::Compute, definition.placementShader);
+			require(shader && shader->blob, "could not compile placement for " + definition.name);
+			layer.placement->init(*renderSystem.core.device, *shader);
+			layers.push_back(std::move(layer));
+		}
 
 		for (const auto& definitionType : definition.types)
 		{
@@ -210,6 +257,13 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 			type.fadeEnd = definitionType.fadeOut.end;
 			type.minScale = definitionType.minScale;
 			type.maxScale = definitionType.maxScale;
+			const bool extended = definitionType.impostor && definitionType.impostor->farFadeOut.has_value();
+			if (extended)
+			{
+				require(validRange(*definitionType.impostor->farFadeOut), name + " has an invalid far fade interval");
+				type.fadeStart = definitionType.impostor->farFadeOut->start;
+				type.fadeEnd = definitionType.impostor->farFadeOut->end;
+			}
 			float distances[MaxMeshLods]{};
 			BoundingBox bounds{};
 			bool hasBounds = false;
@@ -234,6 +288,8 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 				BoundingBox partBounds;
 				part.model->bbox.Transform(partBounds, tr.createWorldMatrix());
 				mergeBounds(partBounds);
+				if (farTier)
+					return;
 				auto draw = std::make_unique<Draw>();
 				draw->bucket = bucketCount;
 				draw->part = &part;
@@ -252,12 +308,24 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 				distances[lodIndex] = previousDistance = lod.fromDistance;
 				for (const auto& part : lod.parts)
 					addPart(part, false);
-				++bucketCount;
+				if (!farTier)
+					++bucketCount;
 			}
 			type.meshDistances = { distances[0], distances[1], distances[2], distances[3] };
 			if (definitionType.impostor)
 			{
 				const auto& impostor = *definitionType.impostor;
+				require(std::isfinite(impostor.shadowDistanceVariation) && impostor.shadowDistanceVariation >= 0
+					&& (!impostor.shadowFade || validRange(*impostor.shadowFade))
+					&& (impostor.shadowFade || impostor.shadowDistanceVariation == 0),
+					name + " has an invalid impostor shadow fade");
+				type.castsImpostorShadows = impostor.castsShadows;
+				if (impostor.shadowFade)
+				{
+					type.shadowStart = impostor.shadowFade->start;
+					type.shadowEnd = impostor.shadowFade->end;
+					type.shadowVariation = impostor.shadowDistanceVariation;
+				}
 				require(impostor.material && std::isfinite(impostor.size) && impostor.size > 0
 					&& std::isfinite(impostor.gridSize) && impostor.gridSize >= 2
 					&& std::isfinite(impostor.depthScale) && impostor.depthScale >= 0
@@ -272,36 +340,66 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 					type.transitionStart = impostor.transition.start;
 					type.transitionEnd = impostor.transition.end;
 				}
-				type.impostorBucket = bucketCount;
 				float radius = impostor.getQuadSize() * std::sqrt(0.5f);
 				mergeBounds({ impostor.center, { radius, radius, radius } });
-				auto draw = std::make_unique<Draw>();
-				draw->bucket = bucketCount++;
-				draw->impostor = &impostor;
-				commandInfo.push_back({ draw->bucket, 6 });
-				draws.push_back(std::move(draw));
+				if (!farTier || extended)
+				{
+					type.impostorBucket = bucketCount;
+					auto draw = std::make_unique<Draw>();
+					draw->bucket = bucketCount++;
+					draw->impostor = &impostor;
+					commandInfo.push_back({ draw->bucket, 6 });
+					draws.push_back(std::move(draw));
+				}
 			}
 			if (!definitionType.voxelizationParts.empty())
 			{
 				type.voxelizationBucket = bucketCount;
 				for (const auto& part : definitionType.voxelizationParts)
 					addPart(part, true);
-				++bucketCount;
+				if (!farTier)
+					++bucketCount;
 			}
 			type.boundsCenter = bounds.Center;
 			type.boundsRadius = Vector3(bounds.Extents).Length();
 			float padding = (Vector3(bounds.Center).Length() + type.boundsRadius) * type.maxScale;
-			//require(std::isfinite(padding) && type.fadeEnd + padding < guaranteedReach,
-			//	name + " fades beyond guaranteed resident grid coverage");
-			boundsPadding = std::max(boundsPadding, padding);
-			maxDistance = std::max(maxDistance, type.fadeEnd);
+			require(std::isfinite(padding) && type.fadeEnd + padding < (extended ? farReach : guaranteedReach),
+				name + " fades beyond guaranteed resident grid coverage");
+			if (extended)
+			{
+				const auto& impostor = *definitionType.impostor;
+				require((type.meshLodCount == 0 || type.transitionEnd + padding < guaranteedReach)
+					&& (!impostor.castsShadows || (impostor.shadowFade
+						&& type.shadowEnd + type.shadowVariation + padding < guaranteedReach)),
+					name + " must finish mesh transitions and impostor shadows within near coverage");
+			}
+			if (farTier)
+			{
+				type.meshLodCount = 0;
+				type.voxelizationBucket = InvalidBucket;
+				type.castsImpostorShadows = 0;
+			}
+			if (!farTier || extended)
+			{
+				boundsPadding = std::max(boundsPadding, padding);
+				maxDistance = std::max(maxDistance, type.fadeEnd);
+			}
+			if (!farTier)
+			{
+				float shadowDistance = type.meshLodCount ? (definitionType.impostor ? type.transitionEnd : type.fadeEnd) : 0;
+				if (definitionType.impostor && type.castsImpostorShadows)
+					shadowDistance = std::max(shadowDistance, type.shadowEnd > type.shadowStart
+						? std::min(type.fadeEnd, type.shadowEnd + type.shadowVariation) : type.fadeEnd);
+				maxShadowDistance = std::max(maxShadowDistance, shadowDistance);
+			}
 			types.push_back(type);
 		}
 	}
 	require(bucketCount <= 256, "too many render buckets (maximum 256)");
 	typeCount = static_cast<UINT>(types.size());
-	subgroupCount = TotalSubgroups * static_cast<UINT>(layers.size());
-	UINT capacity = MaxTotalItems * static_cast<UINT>(layers.size());
+	subgroupCount = layerSubgroups * static_cast<UINT>(layers.size());
+	UINT capacity = layerCapacity * static_cast<UINT>(layers.size());
+	const UINT viewCount = farTier ? 1 : ViewCount;
 	auto buffer = [&](UINT bytes, const std::string& name)
 	{
 		auto value = resources.shaderBuffers.CreateStructuredBuffer(bytes, name, D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE);
@@ -310,38 +408,38 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 	};
 	infoBuffer = buffer(sizeof(VegetationInfo) * capacity, "VegetationInstances");
 	subgroupMetaBuffer = buffer(sizeof(SubgroupMeta) * subgroupCount, "VegetationSubgroups");
-	bucketRanges = buffer(sizeof(BucketRange) * bucketCount * ViewCount, "VegetationBucketRanges");
+	bucketRanges = buffer(sizeof(BucketRange) * bucketCount * viewCount, "VegetationBucketRanges");
 	const bool hasVoxelization = std::any_of(draws.begin(), draws.end(), [](const auto& draw) { return draw->voxelization; });
-	for (UINT v = 0; v < (hasVoxelization ? ViewCount : SceneViewCount); ++v)
-		visibleBuffer[v] = buffer(sizeof(VisibleVegetation) * capacity * (v == VoxelizationView ? 1 : 2),
+	for (UINT v = 0; v < (farTier ? 1 : hasVoxelization ? ViewCount : SceneViewCount); ++v)
+		visibleBuffer[v] = buffer(sizeof(VisibleVegetation) * capacity * (farTier || v == VoxelizationView ? 1 : 2),
 			"VegetationVisible" + std::to_string(v));
 	require(SUCCEEDED(CreateStaticBuffer(renderSystem.core.device, batch, types,
 		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &typeBuffer)), "could not upload types");
 	require(SUCCEEDED(CreateStaticBuffer(renderSystem.core.device, batch, commandInfo,
 		D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, &commandInfoBuffer)), "could not upload command metadata");
-	std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> commands(draws.size() * ViewCount);
-	for (UINT v = 0; v < ViewCount; ++v)
+	std::vector<D3D12_DRAW_INDEXED_ARGUMENTS> commands(draws.size() * viewCount);
+	for (UINT v = 0; v < viewCount; ++v)
 		for (UINT d = 0; d < draws.size(); ++d)
 			commands[v * draws.size() + d].IndexCountPerInstance = commandInfo[d].y;
 	require(SUCCEEDED(CreateStaticBuffer(renderSystem.core.device, batch, commands,
 		D3D12_RESOURCE_STATE_INDIRECT_ARGUMENT, &commandBuffer, D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS)),
 		"could not create indirect commands");
 
-	gridCenterChunk = terrain.params.gridCenterAt(Vector3::Zero, chunkSize, VegGridSize);
-	const int half = VegGridSize / 2;
-	for (int x = 0; x < VegGridSize; ++x)
-		for (int y = 0; y < VegGridSize; ++y)
-		{
-			XMINT2 coord{ gridCenterChunk.x + x - half, gridCenterChunk.y + y - half };
-			auto& tile = tiles[TerrainGridParams::wrapIndex(coord.x, VegGridSize)][TerrainGridParams::wrapIndex(coord.y, VegGridSize)];
-			tile = { coord, true };
-		}
+	moveGrid(terrain.params.gridCenterAt(Vector3::Zero, chunkSize, gridSize()));
 	for (UINT d = 0; d < draws.size(); ++d)
 	{
 		auto& draw = *draws[d];
 		auto* entity = world.createEntity();
 		entities.push_back(entity);
 		entity->material = draw.part ? draw.part->material : draw.impostor->material;
+		entity->Material().setParam("TileSize", chunkSize);
+		if (farTier || (draw.impostor && !draw.impostor->castsShadows))
+		{
+			entity->setFlag(RenderObjectFlag::NoShadowCascade0);
+			entity->setFlag(RenderObjectFlag::NoShadowCascade1);
+			entity->setFlag(RenderObjectFlag::NoShadowCascade2);
+			entity->setFlag(RenderObjectFlag::NoShadowCascade3);
+		}
 		auto& geometry = entity->geometry;
 		if (draw.part)
 		{
@@ -359,14 +457,15 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 			entity->Material().setParam("ImpostorSize", draw.impostor->getQuadSize());
 			entity->Material().setParam("ImpostorGridSize", draw.impostor->gridSize);
 			entity->Material().setParam("ImpostorDepthScale", draw.impostor->depthScale);
-			for (UINT v = 1; v < SceneViewCount; ++v)
+			for (UINT v = 1; !farTier && v < SceneViewCount; ++v)
 				entity->Material().setParam("ImpostorParallelView", UINT(1), static_cast<RenderViewId>(v));
 		}
 		geometry.type = EntityGeometry::Indirect;
 		geometry.geometryCustomBuffer = infoBuffer->GetGPUVirtualAddress();
+		geometry.geometryRangesBuffer = bucketRanges->GetGPUVirtualAddress();
 		const UINT defaultView = draw.voxelization ? VoxelizationView : 0;
 		geometry.geometryRedirectBuffer = visibleBuffer[defaultView]->GetGPUVirtualAddress();
-		for (UINT v = 0; v < SceneViewCount; ++v)
+		for (UINT v = 0; v < (farTier ? 1 : SceneViewCount); ++v)
 		{
 			auto& indirect = draw.indirect[v];
 			indirect.commandSignature = commandSignature;
@@ -397,38 +496,84 @@ void Vegetation::createChunks(RenderWorld& world, RenderSystem& renderSystem, Gr
 		}
 		else
 		{
-			geometry.viewVariants = &draw.views.variants;
+			if (!farTier)
+				geometry.viewVariants = &draw.views.variants;
 			entity->setFlag(RenderObjectFlag::NoVoxelization);
 		}
-		const float gridHalf = chunkSize * VegGridSize * 0.5f;
+		const float gridHalf = chunkSize * gridSize() * 0.5f;
 		const float heightHalf = terrain.params.tileHeight * 0.5f;
 		entity->setBoundingBox({ { gridHalf, heightHalf, gridHalf },
 			{ gridHalf + boundsPadding, heightHalf + boundsPadding, gridHalf + boundsPadding } });
 	}
 	updateEntityPositions(terrain.params, chunkSize);
+	if (!farTier && std::any_of(definitions.begin(), definitions.end(), [](const auto& layer)
+		{
+			return std::any_of(layer.types.begin(), layer.types.end(), [](const auto& type)
+				{ return type.impostor && type.impostor->farFadeOut.has_value(); });
+		}))
+	{
+		farVegetation = std::make_unique<Vegetation>();
+		farVegetation->farTier = true;
+		farVegetation->initialize(renderSystem, resources, batch);
+		farVegetation->setLayers(definitions);
+		// Custom placement shaders must see the same type metadata in both tiers.
+		farVegetation->placementTypeBuffer = typeBuffer;
+		farVegetation->enableUpdating(updatingEnabled);
+		farVegetation->createChunks(world, renderSystem, resources, batch, terrain);
+		const auto& farEntities = farVegetation->getRenderEntities();
+		entities.insert(entities.end(), farEntities.begin(), farEntities.end());
+	}
+}
+
+void Vegetation::moveGrid(XMINT2 center)
+{
+	gridCenterChunk = center;
+	std::vector<XMINT2> desired;
+	const int half = gridSize() / 2;
+	for (int x = -half; x < half; ++x)
+		for (int y = -half; y < half; ++y)
+			if (!farTier || x < -int(VegGridSize / 2) || x >= int(VegGridSize / 2)
+				|| y < -int(VegGridSize / 2) || y >= int(VegGridSize / 2))
+				desired.push_back({ center.x + x, center.y + y });
+	auto same = [](XMINT2 a, XMINT2 b) { return a.x == b.x && a.y == b.y; };
+	std::vector<bool> retained(tiles.size());
+	for (UINT i = 0; i < tiles.size(); ++i)
+	{
+		auto found = std::find_if(desired.begin(), desired.end(), [&](XMINT2 p) { return same(p, tiles[i].worldCoord); });
+		if (found != desired.end())
+		{
+			retained[i] = true;
+			desired.erase(found);
+		}
+	}
+	tiles.resize(chunksPerLayer());
+	retained.resize(tiles.size());
+	UINT next = 0;
+	for (UINT i = 0; i < tiles.size(); ++i)
+		if (!retained[i])
+			tiles[i] = { desired[next++], true };
 }
 
 void Vegetation::updateEntityPositions(const TerrainGridParams& params, float chunkSize)
 {
-	XMINT2 minCoord{ gridCenterChunk.x - static_cast<int>(VegGridSize / 2), gridCenterChunk.y - static_cast<int>(VegGridSize / 2) };
-	for (auto* entity : entities)
-		entity->setPosition(params.chunkWorldMin(minCoord, chunkSize));
+	XMINT2 minCoord{ gridCenterChunk.x - static_cast<int>(gridSize() / 2), gridCenterChunk.y - static_cast<int>(gridSize() / 2) };
+	for (UINT i = 0; i < draws.size(); ++i)
+		entities[i]->setPosition(params.chunkWorldMin(minCoord, chunkSize));
 }
 
 void Vegetation::regenerateDirtyTiles(ID3D12GraphicsCommandList* cmd, const ProgressiveTerrain& terrain)
 {
 	struct DirtyTile { VegetationTile* tile; UINT chunk; };
 	std::vector<DirtyTile> dirty;
-	for (UINT x = 0; x < VegGridSize; ++x)
-		for (UINT y = 0; y < VegGridSize; ++y)
-			if (tiles[x][y].dirty)
-				dirty.push_back({ &tiles[x][y], x * VegGridSize + y });
+	for (UINT i = 0; i < tiles.size(); ++i)
+		if (tiles[i].dirty)
+			dirty.push_back({ &tiles[i], i });
 	if (dirty.empty())
 		return;
 	transition(cmd, subgroupMetaBuffer.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST);
 	for (UINT l = 0; l < layers.size(); ++l)
 		for (const auto& d : dirty)
-			cmd->CopyBufferRegion(subgroupMetaBuffer.Get(), UINT64(l * TotalSubgroups + d.chunk * SubgroupCount) * sizeof(SubgroupMeta),
+			cmd->CopyBufferRegion(subgroupMetaBuffer.Get(), UINT64((l * chunksPerLayer() + d.chunk) * SubgroupCount) * sizeof(SubgroupMeta),
 				defaultMetaBuffer.Get(), 0, sizeof(SubgroupMeta) * SubgroupCount);
 	transition(cmd, subgroupMetaBuffer.Get(), D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
 	transition(cmd, infoBuffer.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
@@ -440,6 +585,10 @@ void Vegetation::regenerateDirtyTiles(ID3D12GraphicsCommandList* cmd, const Prog
 		auto coord = d.tile->worldCoord;
 		XMINT2 terrainChunk{ static_cast<int>(std::floor(float(coord.x) / ChunksPerTerrainTile)),
 			static_cast<int>(std::floor(float(coord.y) / ChunksPerTerrainTile)) };
+		const auto resident = terrain.getResidentGridCenter();
+		require(std::abs(terrainChunk.x - resident.x) <= int(ProgressiveTerrain::GridsSize / 2)
+			&& std::abs(terrainChunk.y - resident.y) <= int(ProgressiveTerrain::GridsSize / 2),
+			"placement requires resident terrain; enable terrain updates before moving vegetation");
 		auto worldMin = params.chunkWorldMin(coord, chunkSize);
 		VegetationFindComputeShader::Input input{};
 		input.terrainTexture = terrain.getHeightmapSrvIndex(terrainChunk);
@@ -453,11 +602,12 @@ void Vegetation::regenerateDirtyTiles(ID3D12GraphicsCommandList* cmd, const Prog
 		input.terrainWorldSize = params.tileSize;
 		for (UINT l = 0; l < layers.size(); ++l)
 		{
-			input.subgroupBase = l * TotalSubgroups + d.chunk * SubgroupCount;
+			input.subgroupBase = (l * chunksPerLayer() + d.chunk) * SubgroupCount;
 			input.typeBase = layers[l].typeBase;
 			input.typeCount = layers[l].typeCount;
-			input.seed = definitions[l].seed;
-			layers[l].placement->dispatch(cmd, input, typeBuffer.Get(), infoBuffer.Get(), subgroupMetaBuffer.Get());
+			input.seed = definitions[layers[l].definitionIndex].seed;
+			layers[l].placement->dispatch(cmd, input, placementTypeBuffer ? placementTypeBuffer.Get() : typeBuffer.Get(),
+				infoBuffer.Get(), subgroupMetaBuffer.Get());
 		}
 		d.tile->dirty = false;
 	}
@@ -472,22 +622,16 @@ void Vegetation::update(ID3D12GraphicsCommandList* cmd, const Vector3& cameraPos
 	if (!updatingEnabled || entities.empty())
 		return;
 	float chunkSize = terrain.params.tileSize / ChunksPerTerrainTile;
-	auto cameraChunk = terrain.params.gridCenterAt(cameraPos, chunkSize, VegGridSize);
+	auto cameraChunk = terrain.params.gridCenterAt(cameraPos, chunkSize, gridSize());
 	if (cameraChunk.x != gridCenterChunk.x || cameraChunk.y != gridCenterChunk.y)
 	{
-		gridCenterChunk = cameraChunk;
-		for (int x = 0; x < VegGridSize; ++x)
-			for (int y = 0; y < VegGridSize; ++y)
-			{
-				XMINT2 desired{ gridCenterChunk.x + x - static_cast<int>(VegGridSize / 2), gridCenterChunk.y + y - static_cast<int>(VegGridSize / 2) };
-				auto& tile = tiles[TerrainGridParams::wrapIndex(desired.x, VegGridSize)][TerrainGridParams::wrapIndex(desired.y, VegGridSize)];
-				if (tile.worldCoord.x != desired.x || tile.worldCoord.y != desired.y)
-					tile = { desired, true };
-			}
+		moveGrid(cameraChunk);
 		updateEntityPositions(terrain.params, chunkSize);
 	}
 	regenerateDirtyTiles(cmd, terrain);
 	placementReady = true;
+	if (farVegetation)
+		farVegetation->update(cmd, cameraPos, terrain);
 }
 
 void Vegetation::notifyPlacementConsumers(ID3D12GraphicsCommandList* cmd, const ProgressiveTerrain& terrain) const
@@ -498,11 +642,13 @@ void Vegetation::notifyPlacementConsumers(ID3D12GraphicsCommandList* cmd, const 
 }
 
 void Vegetation::updateCulling(ID3D12GraphicsCommandList* cmd, const Camera& cullCamera, const Camera& distanceCamera,
-	const ProgressiveTerrain& terrain, UINT viewIndex)
+	const ProgressiveTerrain& terrain, UINT viewIndex, float voxelExtent)
 {
 	if (entities.empty())
 		return;
 	require(viewIndex < ViewCount, "invalid culling view");
+	if (viewIndex == 0 && farVegetation)
+		farVegetation->updateCulling(cmd, cullCamera, distanceCamera, terrain);
 	if (!visibleBuffer[viewIndex])
 		return;
 	CommandsMarker marker(cmd, "Vegetation culling", PixColor::ForestGreen);
@@ -511,9 +657,11 @@ void Vegetation::updateCulling(ID3D12GraphicsCommandList* cmd, const Camera& cul
 	input.cameraPosition = distanceCamera.getPosition();
 	input.chunkSize = terrain.params.tileSize / ChunksPerTerrainTile;
 	input.boundsPadding = boundsPadding;
-	input.maxDistance = maxDistance;
+	input.maxDistance = viewIndex > 0 && viewIndex < SceneViewCount ? maxShadowDistance : maxDistance;
 	input.typeCount = typeCount;
-	input.viewMode = viewIndex == VoxelizationView ? 1 : viewIndex == RenderViewId_ShadowCascade3 ? 2 : 0;
+	input.viewMode = viewIndex == VoxelizationView ? 1 : viewIndex == RenderViewId_ShadowCascade3 ? 2 : viewIndex ? 3 : 0;
+	input.voxelCenter = distanceCamera.getPosition();
+	input.voxelExtent = voxelExtent;
 	auto ranges = bucketRanges->GetGPUVirtualAddress() + UINT64(viewIndex) * bucketCount * sizeof(BucketRange);
 	auto commands = commandBuffer->GetGPUVirtualAddress() + UINT64(viewIndex) * draws.size() * sizeof(D3D12_DRAW_INDEXED_ARGUMENTS);
 	transition(cmd, bucketRanges.Get(), D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);

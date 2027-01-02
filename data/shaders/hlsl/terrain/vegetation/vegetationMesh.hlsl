@@ -2,13 +2,18 @@
 #include "hlsl/common/ResourceAccess.hlsl"
 #include "hlsl/common/ShaderOutputs.hlsl"
 #include "hlsl/common/MotionVectors.hlsl"
+#include "hlsl/common/DebugColors.hlsl"
 
 float4x4 ViewProjectionMatrix;
 uint TexIdDiffuse;
 float Time;
 float3 MaterialColor;
 #ifdef ENTITY_ID
+#undef CHUNK_DEBUG_COLOR
 uint EntityId;
+#endif
+#ifdef CHUNK_DEBUG_COLOR
+float TileSize;
 #endif
 
 struct VSInput
@@ -27,6 +32,9 @@ struct PSInput
 	float2 uv : TEXCOORD2;
 	nointerpolation uint seed : TEXCOORD3;
 	nointerpolation uint fade : TEXCOORD4;
+#ifdef CHUNK_DEBUG_COLOR
+	nointerpolation uint chunkId : TEXCOORD6;
+#endif
 #ifdef VEGETATION_TREE_LEAF
 	nointerpolation float random : TEXCOORD5;
 #endif
@@ -69,6 +77,9 @@ PSInput VSMain(VSInput input)
 	output.uv = input.uv;
 	output.seed = info.seed;
 	output.fade = visible.fade;
+#ifdef CHUNK_DEBUG_COLOR
+	output.chunkId = ChunkIdPosition2D(info.position, TileSize);
+#endif
 #ifdef VEGETATION_TREE_LEAF
 	output.random = info.random;
 #endif
@@ -94,6 +105,9 @@ GBufferOutput PSMain(PSInput input)
 #endif
 	GBufferOutput output;
 	output.albedo = float4(albedo.rgb * MaterialColor * 0.246f, 0);
+#ifdef CHUNK_DEBUG_COLOR
+	output.albedo.rgb = lerp(output.albedo.rgb, GetDebugColor(input.chunkId), 0.7f);
+#endif
 #ifdef VEGETATION_TREE_LEAF
 	output.normals = float4(normalize(input.normal), EncodeMaterialId(GBUFFER_MATERIAL_TREE));
 #else

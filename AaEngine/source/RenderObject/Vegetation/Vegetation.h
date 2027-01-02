@@ -41,6 +41,11 @@ struct VegetationImpostor
 	VegetationDistanceRange transition{};
 	// Fraction of each atlas tile reserved on each edge; size excludes this border.
 	float tileBorder = 0;
+	bool castsShadows = true;
+	std::optional<VegetationDistanceRange> shadowFade;
+	float shadowDistanceVariation = 0;
+	// Additional main-view-only residency; endpoints include the final visual fade.
+	std::optional<VegetationDistanceRange> farFadeOut;
 
 	float getQuadSize() const { return size / (1 - 2 * tileBorder); }
 };
@@ -99,6 +104,8 @@ public:
 		float maxDistance;
 		UINT typeCount;
 		UINT viewMode{};
+		Vector3 voxelCenter{};
+		float voxelExtent{};
 	};
 
 	void dispatch(ID3D12GraphicsCommandList*, const Input&, ID3D12Resource* instances, ID3D12Resource* metadata,
@@ -141,11 +148,13 @@ public:
 	void createChunks(RenderWorld&, RenderSystem&, GraphicsResources&, ResourceUploadBatch&, const ProgressiveTerrain&);
 	void update(ID3D12GraphicsCommandList*, const Vector3& cameraPos, const ProgressiveTerrain&);
 	void updateCulling(ID3D12GraphicsCommandList*, const Camera& cullCamera, const Camera& distanceCamera,
-		const ProgressiveTerrain&, UINT viewIndex = 0);
+		const ProgressiveTerrain&, UINT viewIndex = 0, float voxelExtent = 0);
 	void notifyPlacementConsumers(ID3D12GraphicsCommandList*, const ProgressiveTerrain&) const;
+	static float getMaximumFarFadeDistance(const VegetationTypeDefinition&, const TerrainGridParams&);
 
 	static constexpr UINT ChunksPerTerrainTile = 2;
 	static constexpr UINT VegGridSize = ChunksPerTerrainTile * 2;
+	static constexpr UINT FarGridSize = VegGridSize + 2;
 	static constexpr UINT SubgroupsPerDim = 8;
 	static constexpr UINT SubgroupCount = SubgroupsPerDim * SubgroupsPerDim;
 	static constexpr UINT TotalChunks = VegGridSize * VegGridSize;
@@ -163,6 +172,7 @@ private:
 		std::unique_ptr<VegetationFindComputeShader> placement;
 		UINT typeBase{};
 		UINT typeCount{};
+		UINT definitionIndex{};
 	};
 	struct Draw
 	{
@@ -177,8 +187,13 @@ private:
 
 	void regenerateDirtyTiles(ID3D12GraphicsCommandList*, const ProgressiveTerrain&);
 	void updateEntityPositions(const TerrainGridParams&, float chunkSize);
+	void moveGrid(XMINT2 center);
+	UINT gridSize() const { return farTier ? FarGridSize : VegGridSize; }
+	UINT chunksPerLayer() const { return farTier ? FarGridSize * FarGridSize - TotalChunks : TotalChunks; }
 
-	VegetationTile tiles[VegGridSize][VegGridSize];
+	std::vector<VegetationTile> tiles;
+	bool farTier = false;
+	std::unique_ptr<Vegetation> farVegetation;
 	XMINT2 gridCenterChunk{};
 	std::vector<VegetationLayerDefinition> definitions;
 	std::vector<Layer> layers;
@@ -195,6 +210,7 @@ private:
 	UINT subgroupCount{};
 	float boundsPadding{};
 	float maxDistance{};
+	float maxShadowDistance{};
 
 	ComPtr<ID3D12CommandSignature> commandSignature;
 	ComPtr<ID3D12Resource> commandBuffer;
@@ -203,6 +219,7 @@ private:
 	ComPtr<ID3D12Resource> indexBuffer;
 	ComPtr<ID3D12Resource> infoBuffer;
 	ComPtr<ID3D12Resource> typeBuffer;
+	ComPtr<ID3D12Resource> placementTypeBuffer;
 	ComPtr<ID3D12Resource> subgroupMetaBuffer;
 	ComPtr<ID3D12Resource> bucketRanges;
 	ComPtr<ID3D12Resource> visibleBuffer[ViewCount];

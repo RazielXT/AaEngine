@@ -798,6 +798,8 @@ void MaterialInstance::BindConstants(ID3D12GraphicsCommandList* commandList, con
 			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getGeometryBuffer());
 		else if (b.type == GpuBufferType::Redirect)
 			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getGeometryRedirectBuffer());
+		else if (b.type == GpuBufferType::GeometryRanges)
+			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getGeometryRangesBuffer());
 		else if (b.type == GpuBufferType::Bones)
 			commandList->SetGraphicsRootShaderResourceView(b.rootIndex, constants.getBonesBuffer());
 		else if (b.type == GpuBufferType::PreviousBones)

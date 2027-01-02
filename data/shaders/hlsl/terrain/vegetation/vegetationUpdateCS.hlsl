@@ -9,6 +9,8 @@ cbuffer CullParams : register(b0)
 	float MaxDistance;
 	uint TypeCount;
 	uint ViewMode;
+	float3 VoxelCenter;
+	float VoxelExtent;
 };
 
 StructuredBuffer<VegetationInfo> infoBuffer : register(t0);
@@ -31,6 +33,11 @@ bool VisibleBounds(float3 center, float3 extents)
 	return true;
 }
 
+bool RelevantVoxelBounds(float3 center, float3 extents)
+{
+	return all(abs(center - VoxelCenter) <= extents + VoxelExtent) || VisibleBounds(center, extents);
+}
+
 void Classify(VegetationInfo info, out uint mesh, out uint impostor, out float coverage, out float transition)
 {
 	mesh = impostor = InvalidVegetationBucket;
@@ -40,8 +47,14 @@ void Classify(VegetationInfo info, out uint mesh, out uint impostor, out float c
 	VegetationType type = typeBuffer[info.typeId];
 	if (ViewMode == 1)
 	{
-		mesh = type.voxelizationBucket;
-		coverage = 1;
+		float2 yaw;
+		sincos(info.rotation, yaw.x, yaw.y);
+		float3 center = info.position + VegetationRotate(type.boundsCenter * info.scale, yaw);
+		if (RelevantVoxelBounds(center, (type.boundsRadius * info.scale).xxx))
+		{
+			mesh = type.voxelizationBucket;
+			coverage = 1;
+		}
 		return;
 	}
 	float distSq = dot(info.position - CameraPosition, info.position - CameraPosition);
@@ -128,7 +141,8 @@ void main(uint3 groupID : SV_GroupID, uint groupIndex : SV_GroupIndex)
 				float(meta.minY + meta.maxY) * 0.005, meta.worldMinZ + size * 0.5);
 			float3 extents = float3(size * 0.5, float(meta.maxY - meta.minY) * 0.005, size * 0.5) + BoundsPadding + 0.01;
 			float3 nearest = max(abs(center - CameraPosition) - extents, 0);
-			g_visible = ViewMode == 1 || (dot(nearest, nearest) < MaxDistance * MaxDistance && VisibleBounds(center, extents));
+			g_visible = ViewMode == 1 ? RelevantVoxelBounds(center, extents)
+				: dot(nearest, nearest) < MaxDistance * MaxDistance && VisibleBounds(center, extents);
 		}
 	}
 	GroupMemoryBarrierWithGroupSync();
@@ -143,7 +157,23 @@ void main(uint3 groupID : SV_GroupID, uint groupIndex : SV_GroupIndex)
 		uint index = subgroup * MaxItemsPerSubgroup + i;
 		if (i < count)
 			Classify(infoBuffer[index], mesh, impostor, coverage, transition);
+		float impostorCoverage = coverage;
+		if (ViewMode >= 2 && impostor != InvalidVegetationBucket)
+		{
+			VegetationInfo info = infoBuffer[index];
+			VegetationType type = typeBuffer[info.typeId];
+			if (type.castsImpostorShadows == 0)
+				impostor = InvalidVegetationBucket;
+			else if (type.shadowEnd > type.shadowStart)
+			{
+				float offset = (VegetationRandom(info.seed ^ 0x3c6ef372) * 2 - 1) * type.shadowVariation;
+				float distance = length(info.position - CameraPosition);
+				impostorCoverage *= 1 - smoothstep(type.shadowStart + offset, type.shadowEnd + offset, distance);
+				if (impostorCoverage <= 0)
+					impostor = InvalidVegetationBucket;
+			}
+		}
 		Emit(mesh, index, PackVegetationFade(coverage, transition, false));
-		Emit(impostor, index, PackVegetationFade(coverage, transition, true));
+		Emit(impostor, index, PackVegetationFade(impostorCoverage, transition, true));
 	}
 }

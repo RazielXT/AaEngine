@@ -114,6 +114,11 @@ D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getBonesBuffer() const
 	return ShaderDataBuffers::get().GetIdentityBonesBuffer();
 }
 
+D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getGeometryRangesBuffer() const
+{
+	return entity->geometry.getGeometry(viewId).geometryRangesBuffer;
+}
+
 D3D12_GPU_VIRTUAL_ADDRESS ShaderConstantsProvider::getPreviousBonesBuffer() const
 {
 	if (entity->skinning)

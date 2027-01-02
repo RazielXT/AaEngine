@@ -28,6 +28,7 @@ enum class GpuBufferType
 	Redirect,
 	Bones,
 	PreviousBones,
+	GeometryRanges,
 	COUNT
 };
 

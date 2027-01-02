@@ -23,11 +23,11 @@ namespace
 	std::map<std::string, float, std::less<>> defaultClipSpeeds()
 	{
 		return {
-			{ "flight", 1.33f },
-			{ "takeoff", 1.93f },
-			{ "landing", 1.67f },
-			{ "idle", 1.67f },
-			{ "walking", 0.67f },
+			{ "flight", 1.3f },
+			{ "takeoff", 1.5f },
+			{ "landing", 1.0f },
+			{ "idle", 0.3f },
+			{ "walking", 0.7f },
 		};
 	}
 

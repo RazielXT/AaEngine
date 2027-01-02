@@ -49,6 +49,8 @@ private:
 
 	void prepareElements(Camera& camera);
 
+	void drawRuntimePanel(Camera& camera);
+
 	EditorSelection selection;
 
 	XMUINT2 lastViewportPanelSize;

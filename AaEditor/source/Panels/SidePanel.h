@@ -26,10 +26,13 @@ public:
 	~SidePanel();
 
 	void draw(Camera& camera);
-	void drawRuntimePanel(Camera& camera);
 	void updateCamera(Camera& camera);
 
 private:
+
+	void drawScenePanel(Camera& camera);
+	void drawWorldPanel(Camera& camera);
+	void drawRenderingPanel();
 
 	void drawAddComponent(ECS::Entity entity);
 

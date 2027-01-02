@@ -171,22 +171,56 @@ void Editor::reset()
 	viewportPanel.reset();
 }
 
+extern std::vector<float> bikeDistances;
+
+void Editor::drawRuntimePanel(Camera& camera)
+{
+	{
+		const auto width = 300.f;
+		ImGui::SetNextItemWidth(width);
+
+		const char* modes[] = { "Editor", "Motorbike", "Walking (1st Person)", "Walking (3rd Person)" };
+		if (ImGui::Combo("Mode", (int*)&state.interactionMode, modes, std::size(modes)))
+		{
+			state.interactionModeChanged = true;
+
+			if (state.interactionMode != InteractionMode::Motorbike)
+				bikeDistances.clear();
+		}
+
+		if (state.interactionMode == InteractionMode::WalkingFirstPerson || state.interactionMode == InteractionMode::WalkingThirdPerson)
+			ImGui::Checkbox("Show player body", &state.showPlayerBody);
+	}
+
+	if (!bikeDistances.empty())
+	{
+		if (bikeDistances.size() > 100)
+			bikeDistances.erase(bikeDistances.begin(), bikeDistances.begin() + bikeDistances.size() - 100);
+
+		float dmax = 0.1f;
+		for (auto distance : bikeDistances)
+			dmax = (std::max)(dmax, distance);
+
+		ImGui::PlotHistogram("Histogram", bikeDistances.data(), (int)bikeDistances.size(), 0, nullptr, 0.0f, dmax, ImVec2(0, 80.0f));
+	}
+}
+
 void Editor::prepareElements(Camera& camera)
 {
-	ImGui::Begin("Runtime");
-	sidePanel.drawRuntimePanel(camera);
+	if (ImGui::Begin("Assets"))
+		assetBrowserPanel.draw();
 	ImGui::End();
 
-	ImGui::Begin("Assets");
-	assetBrowserPanel.draw();
+	if (ImGui::Begin("Runtime"))
+		drawRuntimePanel(camera);
 	ImGui::End();
 
-	ImGui::Begin("Terrain");
-	terrainShaderGraphPanel.draw();
-	ImGui::End();
+// 	ImGui::Begin("Terrain");
+// 	terrainShaderGraphPanel.draw();
+// 	ImGui::End();
 
-	ImGui::Begin("Logs");
-	logPanel.draw();
+	if (ImGui::Begin("Logs"))
+		logPanel.draw();
 	ImGui::End();
 
 	viewportPanel.draw(camera);

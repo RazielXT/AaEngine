@@ -40,6 +40,16 @@ material PutBlurThrough : PostProcess
 	}
 }
 
+material InitializeBloom : PostProcess
+{
+	pixel_shader
+	{
+		file postprocess/postprocess.hlsl
+		entry PSInitializeBloom
+		profile ps_6_6
+	}
+}
+
 material BloomUpscale : PostProcess
 {
 	pixel_shader

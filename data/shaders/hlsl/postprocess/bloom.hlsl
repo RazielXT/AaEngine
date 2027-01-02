@@ -1,4 +1,5 @@
 #include "PostProcessCommon.hlsl"
+#include "ExposureCommon.hlsl"
 
 float2 ViewportSizeInverse;
 
@@ -39,12 +40,13 @@ static const float bloomOffset[11] =
 	 1.5
 };
 
-static const float bloomRadius = 6;
+static const float bloomRadiusBright = 4;
+static const float bloomRadiusDark = 8;
 
 float4 PSBloomBlur(VS_OUTPUT input) : SV_TARGET
 {
-	float brightness = 1 - brightnessMap.Load(int3(0,0,0)).r;
-	float bloomSize = brightness * bloomRadius + 0.1;
+	float darkness = GetSceneDarkness(brightnessMap.Load(int3(0,0,0)).r);
+	float bloomSize = lerp(bloomRadiusBright, bloomRadiusDark, darkness);
 	float2 offsetSize = ViewportSizeInverse * bloomSize;
 
 	float4 output = 0;

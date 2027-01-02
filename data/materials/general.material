@@ -67,6 +67,22 @@ material Rock : General
 	}
 }
 
+material wood00png : Rock
+material woodMat : Rock
+material murbob : Rock
+material murbob2 : Rock
+material murbob3 : Rock
+material murbob4 : Rock
+material murbob5 : Rock
+material murbob6 : Rock
+material utmurMat : Rock
+material mMat : Rock
+material aMat : Rock
+material d1Mat : Rock
+material d2Mat : Rock
+material NoMaterial : Rock
+material carpetMap : NiceRedConcrete
+
 material GrassTerrain : General
 {
 	texture Diffuse
@@ -145,6 +161,8 @@ material TreeBranch_ : General
 	culling none
 	technique Depth TreeBranchDepth_
 }
+
+material branch_summerpng : TreeBranch_
 
 material TreeBranchDepth_
 {

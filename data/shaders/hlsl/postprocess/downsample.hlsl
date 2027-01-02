@@ -39,16 +39,16 @@ float4 PSDownsample3x3(VS_OUTPUT input) : SV_TARGET
 	return accum;
 }
 
+// adaptation speed limits in brightness units per second, most of the visible change is between 0.1 and 0.27
+static const float AdaptToLightSpeed = 0.2f;
+static const float AdaptToDarkSpeed = 0.1f;
+
 float calculateNextBrightness(float lastBrightness, float currentBrightness, float deltaTime)
 {
-    float maxChange = 0.4f * deltaTime;  // Maximum change allowed per frame
-    float change = pow(currentBrightness, 1.0/2.233) - lastBrightness;
+    lastBrightness = saturate(lastBrightness);
+    float change = saturate(pow(currentBrightness, 1.0/2.233)) - lastBrightness;
 
-    if (abs(change) > maxChange) {
-        change = sign(change) * maxChange;  // Limit the change to maxChange
-    }
-
-    return lastBrightness + change;  // Return the next brightness value
+    return lastBrightness + clamp(change, -AdaptToDarkSpeed * deltaTime, AdaptToLightSpeed * deltaTime);
 }
 
 
@@ -74,20 +74,11 @@ float4 PSDownsample3x3Exposure(VS_OUTPUT input) : SV_TARGET
     }
     
 	// take average of 9 samples
-	accum *= 0.1111111111111111;
-	
+	accum *= 0.1111f;
+
 	float brightness = brightnessMap.Load(int3(0,0,0)).r;
 
 	accum.r = calculateNextBrightness(brightness, accum.r, DeltaTime);
-	
-	/*float bt=accum.r;
-	float bc=brightness;
-	float next=bt-bc;
-	float h=0.3*DeltaTime;
-	float h2=-0.1*DeltaTime;
-	if(next>h) next=h;
-	if(next<h2) next=h2;
-	accum=saturate(bc+next);*/
-	
+
 	return accum;
 }

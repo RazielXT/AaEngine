@@ -27,7 +27,8 @@ float4 PSPassDownsample2x(VS_OUTPUT input) : SV_TARGET
 float4 PSPassThroughAvg(VS_OUTPUT input) : SV_TARGET
 {
 	float4 color = colorMap.Sample(LinearSampler, input.TexCoord);
-	float avg = length(color.rgb)/1.5; //dot(color.rgb, float3( 0.2126, 0.7152, 0.0722 ));//color.r + color.g + color.b / 3;
+	// clamped so small very bright spots (sun, lamps) don't dominate the scene average
+	float avg = saturate(length(color.rgb)/1.5); //dot(color.rgb, float3( 0.2126, 0.7152, 0.0722 ));//color.r + color.g + color.b / 3;
     return float4(avg.rrr, color.a);
 }
 

@@ -17,8 +17,9 @@ compositor Bloom
 
 	pass BloomDownscale
 	{
-		material PassDownsample2x
+		material InitializeBloom
 		in sceneColor
+		in exposure
 		out bloomTexture_d
 	}
 	pass BloomDownscale

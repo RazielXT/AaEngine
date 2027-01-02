@@ -113,11 +113,10 @@ float4 PSInitializeBloom(VS_OUTPUT input) : SV_TARGET
 
 	float colorAvg = length(color.rgb);
 	float exposure = colorMap2.Load(int3(0,0,0)).r;
-	float w = saturate(colorAvg / exposure);
 	
-	color.rgb *= smoothstep(0, 0.1, colorAvg);
+	color.rgb *= smoothstep(0, 0.1, colorAvg) + 0.5f * saturate(0.5f - exposure);
 	
-	return color;
+	return min(10, color);
 }
 
 float4 PSBlurX(VS_OUTPUT input) : SV_TARGET
